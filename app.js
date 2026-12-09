@@ -1,6 +1,7 @@
 /* Home Hub Cookbooks – reader + scrapbook editor (cap136/cookbook)
    Shared link:   ?b=BOOK_ID&t=SHARE_KEY        → read-only (with its decorations)
    Owner (you):   open from Home Hub (✨ Scrapbook) – the app key is kept on this device only.
+   v3.3: tap a book, section or recipe title (or the book emoji) in Decorate → Rename saves to the Home Hub sheet.
    v3.2: built-in page parts (book emoji, title, recipe count, label, cover photo) – tap in Decorate to hide them or make them movable + editable.
    v3.1: every sticker, tape, photo, note and words can be adjusted (✎ or double-tap) and deleted (✕, 🗑️ or Delete key).
    v3: 🖼️ Image library (?lib=1 and ✏️ Decorate → 🖼️ Library) – Home Hub's 'Cookbook Images' tab + 📷 Cookbook Images folder.
@@ -108,7 +109,7 @@
       const r = e.r, steps = String(r.steps || '').split(/\n+/).map(s => s.replace(/^\s*(\d+[.)]|[-•*])\s*/, '').trim()).filter(Boolean);
       start[r.id] = P.length;
       P.push({ pk: 'r:' + r.id, html: `${pic(r.photo) ? `<img class="hero" src="${esc(pic(r.photo))}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
-        <h2>${esc(r.name)}</h2><div class="meta">${[r.cat, r.servings ? r.servings + ' servings' : '', r.prep ? 'prep ' + r.prep + ' min' : '', r.cook ? 'cook ' + r.cook + ' min' : '', r.rating ? '★'.repeat(Math.min(5, +r.rating)) : ''].filter(Boolean).map(esc).join(' · ')}</div>
+        <h2 data-part="title">${esc(r.name)}</h2><div class="meta">${[r.cat, r.servings ? r.servings + ' servings' : '', r.prep ? 'prep ' + r.prep + ' min' : '', r.cook ? 'cook ' + r.cook + ' min' : '', r.rating ? '★'.repeat(Math.min(5, +r.rating)) : ''].filter(Boolean).map(esc).join(' · ')}</div>
         ${e.note ? `<div class="bnote">${esc(e.note)}</div>` : ''}
         ${e.ing.length ? `<h3>Ingredients</h3><ul class="ing">${e.ing.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
         ${steps.length ? `<h3>Steps</h3><ol class="steps">${steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}
@@ -125,10 +126,42 @@
   /* built-in parts of a page (book emoji, title, recipe count, label, cover photo) can be hidden per page, or on every page via the book theme */
   const PART_NAMES = { emoji: 'book emoji', title: 'title', count: 'recipe count', label: '“Home Hub cookbook” label', cover: 'cover photo' };
   function hiddenParts(pk) { const own = ((DECO[pk] || {}).look || {}).hide || [], all = (pk !== 'book' && THEME.hideAll) || []; return [...new Set(own.concat(all))]; }
+  /* v3.3: rename here → saved to the Home Hub sheet (Cookbooks / Cookbook Recipes / Recipes tabs). Needs Cookbooks.gs v1.4. */
+  function renameKind(pk, part) {
+    if (part === 'emoji') return 'emoji';
+    if (part !== 'title') return '';
+    if (pk === 'cover') return 'book';
+    if (pk.startsWith('sec:')) return 'section';
+    if (pk.startsWith('r:')) return 'recipe';
+    return '';
+  }
+  function renameHtml(pk, part) {
+    const k = renameKind(pk, part); if (!k) return '';
+    const cur0 = k === 'emoji' ? (BOOK.emoji || '') : k === 'book' ? BOOK.name : k === 'section' ? pk.slice(4) : ((D.recipes.find(r => r.id === pk.slice(2)) || {}).name || '');
+    const what = { emoji: 'book emoji', book: 'book name', section: 'section name', recipe: 'recipe name' }[k];
+    return `<h4>Rename – saves to your Home Hub sheet</h4><div class="row2" style="margin-top:0"><input type="text" id="rnV" value="${esc(cur0)}" placeholder="${what}" style="flex:1"><button type="button" class="pri" id="rnS">💾 Save ${what}</button></div><div class="small" id="rnSt"></div><h4>Or</h4>`;
+  }
+  async function doRename(pk, part, val, st) {
+    const k = renameKind(pk, part); val = String(val || '').trim();
+    if (!val) { st.textContent = 'Type a name first'; return; }
+    st.textContent = 'Saving to Home Hub…';
+    try {
+      if (k === 'recipe') { const r = D.recipes.find(x => x.id === pk.slice(2)); await api('recipeRename', { id: r.id, name: val }); r.name = val; }
+      else if (k === 'section') { const from = pk.slice(4); await api('bookPatch', { id: BOOK.id, patch: { renameSection: { from, to: val } } });
+        D.items.forEach(i => { if (i.bookId === BOOK.id && String(i.section).toLowerCase() === from.toLowerCase()) i.section = val; });
+        BOOK.sections = list(BOOK.sections).map(x => x.toLowerCase() === from.toLowerCase() ? val : x).join(', ');
+        if (DECO['sec:' + from] && !DECO['sec:' + val]) { DECO['sec:' + val] = DECO['sec:' + from]; save('sec:' + val); delete DECO['sec:' + from]; api('bookDecoSave', { bookId: BOOK.id, page: 'sec:' + from, data: '' }).catch(() => {}); } }
+      else { const patch = k === 'emoji' ? { emoji: val.slice(0, 8) } : { name: val }; await api('bookPatch', { id: BOOK.id, patch }); Object.assign(BOOK, patch); document.title = BOOK.name; }
+      closePanel(); const at = cur; renderBook(at);
+    } catch (e) { st.textContent = /unknown|action/i.test(e.message) ? 'Home Hub needs the new Cookbooks.gs (v1.4) installed first.' : 'Didn’t save: ' + e.message; }
+  }
   function partPanel(pk, part) {
     const paper = root.querySelector(`.paper[data-pk="${CSS.escape(pk)}"]`), look = pageData(pk).look, th = pageData('book');
-    panel('Built-in ' + (PART_NAMES[part] || part), `<p class="small">This comes with the page${part === 'emoji' ? ' (it’s the book’s emoji – change it in Home Hub)' : ''}, so it can’t be dragged like a sticker. Make it movable to drag, resize, turn and edit it (changing words here only changes this page – the book’s real name lives in Home Hub), or just hide it.</p>
-      <div class="row2"><button type="button" class="pri" id="mv">✋ Make it movable + editable</button><button type="button" class="ghost" id="h1">🙈 Hide on this page</button>${part === 'emoji' || part === 'label' ? `<button type="button" class="ghost" id="hA">🙈 Hide on every page</button>` : ''}</div>`, p => {
+    panel('✏️ ' + (PART_NAMES[part] || part).replace(/^./, c => c.toUpperCase()), `<p class="small">This comes with the page${part === 'emoji' ? ' (it’s the book’s emoji – change it in Home Hub)' : ''}, so it can’t be dragged like a sticker. You can make it movable (drag, resize, turn – words changed that way stay on this page only) or hide it.</p>
+      ${renameHtml(pk, part)}
+      <div class="row2"><button type="button" class="${renameKind(pk, part) ? 'ghost' : 'pri'}" id="mv">✋ Make it movable</button><button type="button" class="ghost" id="h1">🙈 Hide on this page</button>${part === 'emoji' || part === 'label' ? `<button type="button" class="ghost" id="hA">🙈 Hide on every page</button>` : ''}</div>`, p => {
+      if ($('#rnS', p)) $('#rnS', p).onclick = () => doRename(pk, part, $('#rnV', p).value, $('#rnSt', p));
+      if ($('#rnV', p)) { $('#rnV', p).focus(); $('#rnV', p).onkeydown = e => { if (e.key === 'Enter') $('#rnS', p).click(); }; }
       /* swap the built-in part for a copy you can drag, resize, turn and edit (words or sticker), placed where it was */
       $('#mv', p).onclick = () => {
         const el = paper.querySelector(`[data-part="${part}"]`), pr = paper.getBoundingClientRect(), r = el.getBoundingClientRect(), pw = paper.clientWidth, cs = getComputedStyle(el);
