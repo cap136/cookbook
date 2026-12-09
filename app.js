@@ -1,6 +1,7 @@
 /* Home Hub Cookbooks – reader + scrapbook editor (cap136/cookbook)
    Shared link:   ?b=BOOK_ID&t=SHARE_KEY        → read-only (with its decorations)
    Owner (you):   open from Home Hub (✨ Scrapbook) – the app key is kept on this device only.
+   v3: 🖼️ Image library (?lib=1 and ✏️ Decorate → 🖼️ Library) – Home Hub's 'Cookbook Images' tab + 📷 Cookbook Images folder.
                   The home page shows every book; ✏️ Decorate adds stickers, tape, photos, notes, text, page looks + themes. */
 (function () {
   'use strict';
@@ -227,7 +228,7 @@
   /* ---------- toolbar + panels ---------- */
   function showTools() {
     const t = document.createElement('div'); t.className = 'tools';
-    t.innerHTML = [['sticker', '😀', 'Sticker'], ['tape', '🎀', 'Tape'], ['photo', '📷', 'Photo'], ['note', '📝', 'Note'], ['text', '🔤', 'Words'], ['page', '📄', 'Page'], ['theme', '🎨', 'Theme']]
+    t.innerHTML = [['sticker', '😀', 'Sticker'], ['tape', '🎀', 'Tape'], ['photo', '📷', 'Photo'], ['library', '🖼️', 'Library'], ['note', '📝', 'Note'], ['text', '🔤', 'Words'], ['page', '📄', 'Page'], ['theme', '🎨', 'Theme']]
       .map(([k, e, l]) => `<button type="button" data-tool="${k}"><span>${e}</span>${l}</button>`).join('');
     root.appendChild(t);
     t.addEventListener('click', e => { const b = e.target.closest('[data-tool]'); if (b) openTool(b.dataset.tool); });
@@ -245,6 +246,7 @@
   const swatches = (cols, on, attr) => `<div class="opts">${cols.map(c => `<button type="button" class="sw${c === on ? ' on' : ''}" style="background:${c}" ${attr}="${c}" aria-label="${c}"></button>`).join('')}</div>`;
   function openTool(k) {
     deselect();
+    if (k === 'library') return openLibrary();
     if (k === 'sticker') return panel('😀 Stickers', Object.keys(STICKERS).map(g => `<h4>${g}</h4><div class="grid">${STICKERS[g].map(s => `<button type="button" data-s="${s}">${s}</button>`).join('')}</div>`).join('') +
       `<h4>Any emoji</h4><div class="row2"><input type="text" id="anyE" placeholder="Type or paste an emoji" style="flex:1"><button type="button" class="pri" id="anyB">Add</button></div>`,
       p => { p.addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (b) addItem({ t: 's', v: b.dataset.s, w: 14 }); }); $('#anyB', p).onclick = () => { const v = $('#anyE', p).value.trim(); if (v) addItem({ t: 's', v: v.slice(0, 8), w: 14 }); }; });
@@ -259,7 +261,8 @@
       return panel('📷 Photo', `<h4>Frame</h4><div class="opts">${[['polaroid', 'Polaroid'], ['tape', 'Taped'], ['plain', 'Plain'], ['round', 'Circle']].map(([v, l]) => `<button type="button" class="opt${v === fr ? ' on' : ''}" data-f="${v}">${l}</button>`).join('')}</div>
         <h4>Caption (polaroid)</h4><input type="text" id="cap" placeholder="First time we made it – 2026">
         <h4>Pick a photo</h4><input type="file" id="file" accept="image/*"><h4>…or paste a photo link</h4><input type="url" id="url" placeholder="https://…">
-        <div class="row2"><button type="button" class="pri" id="addP">Add photo</button><span id="pst" class="small"></span></div>`, p => {
+        <div class="row2"><button type="button" class="pri" id="addP">Add photo</button><button type="button" class="ghost" id="fromLib">🖼️ From my library</button><span id="pst" class="small"></span></div>`, p => {
+        $('#fromLib', p).onclick = openLibrary;
         p.addEventListener('click', e => { const a = e.target.closest('[data-f]'); if (a) { fr = a.dataset.f; p.querySelectorAll('[data-f]').forEach(x => x.classList.toggle('on', x === a)); } });
         $('#addP', p).onclick = async () => {
           let url = $('#url', p).value.trim(); const f = $('#file', p).files[0];
@@ -329,6 +332,119 @@
       c.width = img.width * s; c.height = img.height * s; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); ok(c.toDataURL('image/jpeg', .85)); }; img.onerror = no; img.src = URL.createObjectURL(file); });
   }
 
+  /* ---------- 🖼️ image library (Home Hub → 'Cookbook Images' tab + 📷 Cookbook Images folder) ---------- */
+  let LIB = null, libTags = [], libFilter = new Set(), libQ = '', libHidden = false;
+  async function loadLib(force) {
+    if (LIB && !force) return LIB;
+    const d = await api('imgList', force ? { sync: true } : {});
+    LIB = d.images || []; libTags = d.tags || []; LIB.folder = d.folder || ''; return LIB;
+  }
+  const libThumb = i => i.thumb || pic(i.url);
+  function libShown() {
+    const q2 = libQ.toLowerCase();
+    return (LIB || []).filter(i => (libHidden || !i.hidden)
+      && (!q2 || [i.name, i.tags, i.recipe, i.source].join(' ').toLowerCase().includes(q2))
+      && [...libFilter].every(t => list(i.tags).some(x => x.toLowerCase() === t.toLowerCase())))
+      .sort((a, b) => String(b.added).localeCompare(String(a.added)) || String(a.name).localeCompare(b.name));
+  }
+  const usedTags = () => { const s = new Set(); (LIB || []).forEach(i => list(i.tags).forEach(t => s.add(t))); return [...s].sort((a, b) => a.localeCompare(b)); };
+  function libBody(manage) {
+    const tg = usedTags();
+    return `<div class="row2" style="margin-top:0"><input type="text" id="libQ" placeholder="🔍 Search pictures, tags, recipes" value="${esc(libQ)}" style="flex:1"></div>
+      ${tg.length ? `<div class="opts libTags">${tg.map(t => `<button type="button" class="opt${libFilter.has(t) ? ' on' : ''}" data-ft="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : ''}
+      <div class="libGrid">${libShown().map(i => `<button type="button" class="libItem${i.hidden ? ' hid' : ''}" data-img="${esc(i.id)}" title="${esc(i.name)}"><img src="${esc(libThumb(i))}" alt="" loading="lazy" referrerpolicy="no-referrer"><span>${esc(i.name || '')}</span></button>`).join('') || '<p class="small">No pictures match. Upload one, or drop photos in your 📷 Cookbook Images folder.</p>'}</div>
+      <div class="row2"><label class="ghost libUp">⬆️ Upload<input type="file" id="libFile" accept="image/*" multiple hidden></label><button type="button" class="ghost" id="libLink">🔗 Add a link</button>
+      <button type="button" class="ghost" id="libSync">🔄 Check folder</button><button type="button" class="ghost" id="libGrab">✨ Grab recipe pictures</button>
+      ${manage ? `<button type="button" class="ghost" id="libHid">${libHidden ? '🙈 Hide hidden' : '👀 Show hidden'}</button>` : ''}${LIB && LIB.folder ? `<a class="ghost" href="${esc(LIB.folder)}" target="_blank" rel="noopener">📂 Folder</a>` : ''}</div><div class="small" id="libSt"></div>`;
+  }
+  /* wire search, tag filter, upload, sync; onPick(img) when a picture is tapped */
+  function wireLib(host, onPick, rerender) {
+    const st = t => { const s = $('#libSt', host); if (s) s.textContent = t; };
+    const q2 = $('#libQ', host); if (q2) q2.oninput = () => { libQ = q2.value; const at = q2.selectionStart; rerender(); const n = $('#libQ'); if (n) { n.focus(); n.setSelectionRange(at, at); } };
+    host.onclick = async e => {
+      const ft = e.target.closest('[data-ft]'), it = e.target.closest('[data-img]');
+      if (ft) { const t = ft.dataset.ft; libFilter.has(t) ? libFilter.delete(t) : libFilter.add(t); return rerender(); }
+      if (it) return onPick(LIB.find(i => i.id === it.dataset.img));
+      if (e.target.closest('#libSync')) { st('Checking your folder + recipe pictures…'); try { await loadLib(true); rerender(); } catch (er) { st('Couldn’t check: ' + er.message); } }
+      if (e.target.closest('#libGrab')) { st('Looking up pictures for recipe links (up to 8 at a time)…'); try { const d = await api('imgGrab'); LIB = d.images; libTags = d.tags; LIB.folder = d.folder; rerender(); st('Found ' + d.grabbed + ' recipe picture' + (d.grabbed === 1 ? '' : 's') + '.'); } catch (er) { st('Couldn’t: ' + er.message); } }
+      if (e.target.closest('#libHid')) { libHidden = !libHidden; rerender(); }
+      if (e.target.closest('#libLink')) { const u = prompt('Paste a picture link (https://…)'); if (!u) return; const n = prompt('Name for this picture?', '') || 'Picture';
+        try { const d = await api('imgAddLink', { url: u.trim(), name: n, tags: [...libFilter].join(', ') }); if (!d.already) LIB.unshift(d.image); rerender(); } catch (er) { st('Couldn’t add it: ' + er.message); } }
+    };
+    const f = $('#libFile', host); if (f) f.onchange = async () => {
+      const files = [...f.files]; let n = 0;
+      for (const file of files) { st(`Uploading ${++n} of ${files.length}…`);
+        try { const d = await api('imgUpload', { data: await shrink(file), name: file.name.replace(/\.[a-z0-9]+$/i, ''), tags: [...libFilter].join(', ') }); LIB.unshift(d.image); }
+        catch (er) { st('Couldn’t upload ' + file.name + ': ' + er.message); return; } }
+      rerender(); st(files.length + ' picture' + (files.length === 1 ? '' : 's') + ' added' + (libFilter.size ? ' with the tags you picked' : '') + '.');
+    };
+  }
+  /* inside a book (✏️ Decorate → 🖼️ Library): add to page / recipe photo / cover */
+  async function openLibrary() {
+    panel('🖼️ Image library', '<p class="small">Loading your pictures…</p>');
+    try { await loadLib(); } catch (e) { return panel('🖼️ Image library', `<p class="small">Couldn’t open the library: ${esc(e.message)}<br>In Home Hub run <b>setupCookbookImages</b> once, then redeploy.</p>`); }
+    const draw = () => { const p = panel('🖼️ Image library', libBody(false)); p.classList.add('tall'); wireLib(p, pickInBook, draw); };
+    draw();
+  }
+  function pickInBook(img) {
+    if (!img) return;
+    const pk = curPaper().dataset.pk, rid = pk.startsWith('r:') ? pk.slice(2) : '', r = rid && D.recipes.find(x => x.id === rid);
+    let fr = 'polaroid';
+    panel('🖼️ ' + esc(img.name || 'Picture'), `<img class="libBig" src="${esc(libThumb(img))}" alt="" referrerpolicy="no-referrer">
+      <h4>Put it on this page</h4><div class="opts">${[['polaroid', 'Polaroid'], ['tape', 'Taped'], ['plain', 'Plain'], ['round', 'Circle']].map(([v, l]) => `<button type="button" class="opt${v === fr ? ' on' : ''}" data-f="${v}">${l}</button>`).join('')}</div>
+      <input type="text" id="cap" placeholder="Caption (polaroid)" style="margin-top:8px">
+      <div class="row2"><button type="button" class="pri" id="addP">📷 Add to this page</button>
+      ${r ? `<button type="button" class="ghost" id="useR">🍽️ Use as “${esc(r.name)}” photo</button>` : ''}
+      ${pk === 'cover' ? '<button type="button" class="ghost" id="useC">📕 Use as the book cover</button>' : ''}
+      <button type="button" class="ghost" id="back">‹ Library</button></div><div class="small" id="pst"></div>`, p => {
+      p.addEventListener('click', e => { const a = e.target.closest('[data-f]'); if (a) { fr = a.dataset.f; p.querySelectorAll('[data-f]').forEach(x => x.classList.toggle('on', x === a)); } });
+      $('#addP', p).onclick = () => addItem({ t: 'p', v: img.url, f: fr, cap: $('#cap', p).value.trim(), w: 36 });
+      $('#back', p).onclick = openLibrary;
+      const use = async (kind, id, done) => { $('#pst', p).textContent = 'Saving…';
+        try { await api('imgUse', { kind, id, url: img.url }); done(); const at = cur; closePanel(); renderBook(at); } catch (e) { $('#pst', p).textContent = 'Didn’t save: ' + e.message; } };
+      if ($('#useR', p)) $('#useR', p).onclick = () => use('recipe', r.id, () => { r.photo = img.url; });
+      if ($('#useC', p)) $('#useC', p).onclick = () => use('cover', BOOK.id, () => { BOOK.cover = img.url; });
+    });
+  }
+  /* from the shelf: browse, tag, rename, hide, remove */
+  async function libraryPage() {
+    document.documentElement.removeAttribute('style');
+    msg('🖼️', 'Your image library', '<span class="spin" style="display:block"></span>');
+    try { await loadLib(); } catch (e) { return msg('🖼️', 'Image library isn’t set up yet', 'In the Home Hub sheet: Extensions → Apps Script → run <b>setupCookbookImages</b> once, then redeploy as a new version. (' + esc(e.message) + ')'); }
+    const draw = () => {
+      document.body.innerHTML = `<div class="shelfPage libPage"><button type="button" class="ghost" id="toShelf">‹ Shelf</button><h1>🖼️ Image library</h1>
+        <p class="sub">Every picture for your cookbooks: your 📷 Cookbook Images folder, uploads, and recipe link pictures. Tap one to name and tag it. In a book, ✏️ Decorate → 🖼️ Library puts them on pages, recipes and covers.</p>
+        <div class="libBox">${libBody(true)}</div></div>`;
+      $('#toShelf').onclick = () => { history.pushState(null, '', location.pathname); shelf(); };
+      wireLib($('.libBox'), editImage, draw);
+    };
+    draw();
+  }
+  function editImage(img) {
+    if (!img) return;
+    const tags = new Set(list(img.tags)), all = () => [...new Set(libTags.concat(usedTags()).concat([...tags]))].sort((a, b) => a.localeCompare(b));
+    const chips = () => all().map(t => `<button type="button" class="opt${tags.has(t) ? ' on' : ''}" data-tg="${esc(t)}">${esc(t)}</button>`).join('');
+    panel('✎ Picture', `<img class="libBig" src="${esc(libThumb(img))}" alt="" referrerpolicy="no-referrer"><h4>Name</h4><input type="text" id="nm" value="${esc(img.name || '')}">
+      <h4>Tags <span style="text-transform:none;letter-spacing:0">(tap to pick – lit up = on this picture)</span></h4><div class="opts" id="tgs">${chips()}</div>
+      <div class="row2"><input type="text" id="newT" placeholder="New tag" style="flex:1"><button type="button" class="ghost" id="addT">+ Tag</button></div>
+      <p class="small">From: ${esc(img.source || '')}${img.recipe ? ' · Recipe: ' + esc(img.recipe) : ''}</p>
+      <div class="row2"><button type="button" class="pri" id="sv">Save</button><button type="button" class="ghost" id="hd">${img.hidden ? '👀 Show again' : '🙈 Hide'}</button>
+      ${img.fileId && /Drive|Upload/.test(img.source) ? '<button type="button" class="ghost" id="del">🗑️ Delete</button>' : ''}<a class="ghost" href="${esc(img.url)}" target="_blank" rel="noopener">Open</a></div><div class="small" id="pst"></div>`, p => {
+      const tg = $('#tgs', p);
+      tg.onclick = e => { const b = e.target.closest('[data-tg]'); if (!b) return; const t = b.dataset.tg; tags.has(t) ? tags.delete(t) : tags.add(t); b.classList.toggle('on', tags.has(t)); };
+      $('#addT', p).onclick = () => { const v = $('#newT', p).value.trim(); if (!v) return;
+        const ex = all().find(t => t.toLowerCase() === v.toLowerCase()); tags.add(ex || v); $('#newT', p).value = ''; tg.innerHTML = chips();
+        $('#pst', p).textContent = ex ? `“${ex}” already exists – picked it.` : ''; };
+      const saveImg = async patch => { $('#pst', p).textContent = 'Saving…';
+        try { const d = await api('imgSave', { image: Object.assign({ id: img.id }, patch) }); Object.assign(img, d.image); closePanel(); libraryPage(); } catch (e) { $('#pst', p).textContent = 'Didn’t save: ' + e.message; } };
+      $('#sv', p).onclick = () => saveImg({ name: $('#nm', p).value.trim(), tags: [...tags].join(', ') });
+      $('#hd', p).onclick = () => saveImg({ hidden: !img.hidden });
+      if ($('#del', p)) $('#del', p).onclick = async () => {
+        if (!confirm('Delete this picture? Its file goes to your Drive trash (you can restore it there for 30 days). Pages already using it will show a blank spot.')) return;
+        try { await api('imgDelete', { id: img.id, trash: true }); LIB = LIB.filter(i => i.id !== img.id); closePanel(); libraryPage(); } catch (e) { $('#pst', p).textContent = 'Couldn’t delete: ' + e.message; } };
+    });
+  }
+
   /* ---------- clicks in the reader ---------- */
   async function onClick(e) {
     const t = e.target;
@@ -385,13 +501,15 @@
       <div class="shelf">${books.map(b => { const th = themeOf(parse(b.theme, {}));
         return `<button type="button" class="sbook" data-b="${esc(b.id)}" style="background:${esc(b.color || '#ece4fb')};--head:'${esc(th.head)}'">${b.cover ? `<img src="${esc(pic(b.cover))}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
         <span class="t">${esc(b.name)}</span>${b.cover ? '<span></span>' : `<span class="e">${esc(b.emoji || th.e)}</span>`}<span class="m">${b.count} recipe${b.count === 1 ? '' : 's'}${b.shared ? ' · 🔗' : ''}</span></button>`; }).join('')}</div>
-      <p class="sub" style="margin-top:16px">New books, recipes and sections are made in Home Hub. 🔗 = shared link is on.</p></div>`;
-    document.body.onclick = e => { const b = e.target.closest('[data-b]'); if (b) { document.body.onclick = null; history.pushState(null, '', '?b=' + encodeURIComponent(b.dataset.b)); openOwner(b.dataset.b); } };
+      <p class="sub" style="margin-top:16px">New books, recipes and sections are made in Home Hub. 🔗 = shared link is on.</p>
+      <p><button type="button" class="ghost" data-lib="1">🖼️ Image library</button></p></div>`;
+    document.body.onclick = e => { if (e.target.closest('[data-lib]')) { document.body.onclick = null; history.pushState(null, '', '?lib=1'); return libraryPage(); } const b = e.target.closest('[data-b]'); if (b) { document.body.onclick = null; history.pushState(null, '', '?b=' + encodeURIComponent(b.dataset.b)); openOwner(b.dataset.b); } };
   }
   window.addEventListener('popstate', () => start());
   function start() {
     const p = new URLSearchParams(location.search), b = p.get('b') || p.get('book'), t = p.get('t');
     if (!API) return msg('⚙️', 'Almost ready', 'This cookbook site isn’t connected to Home Hub yet (config.js).');
+    if (KEY && p.get('lib')) return libraryPage();
     if (KEY && b) return openOwner(b);
     if (b && t) return openShared(b, t);
     if (KEY) return shelf();

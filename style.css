@@ -138,3 +138,18 @@ ol.steps { padding-left: 22px; margin: 6px 0; } ol.steps li { margin: 8px 0; lin
   .paper { box-shadow: none; max-width: none; min-height: 9.6in; border-radius: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .dk.sel { outline: none; }
 }
+
+/* ---------- 🖼️ image library (v3) ---------- */
+.panel.tall { max-height: 80vh; }
+.libGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin-top: 12px; }
+.libItem { border: 0; padding: 0; background: #f4effc; border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; text-align: left; cursor: pointer; }
+.libItem img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; background: #ece4fb; }
+.libItem span { font-size: 11px; padding: 4px 6px; color: #2a2233; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.libItem.hid { opacity: .45; }
+.libTags { margin-top: 10px; }
+.libBig { display: block; max-width: 100%; max-height: 220px; margin: 0 auto 8px; border-radius: 12px; }
+.libUp { cursor: pointer; display: inline-block; }
+a.ghost { text-decoration: none; display: inline-block; }
+.libPage .libBox { background: #fffdf7; color: #2a2233; border-radius: 18px; padding: 16px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+.libPage .libBox input[type=text] { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #d9cdea; border-radius: 12px; }
+.libPage .libGrid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
