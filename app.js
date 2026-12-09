@@ -1,6 +1,7 @@
 /* Home Hub Cookbooks – reader + scrapbook editor (cap136/cookbook)
    Shared link:   ?b=BOOK_ID&t=SHARE_KEY        → read-only (with its decorations)
    Owner (you):   open from Home Hub (✨ Scrapbook) – the app key is kept on this device only.
+   v3.1: every sticker, tape, photo, note and words can be adjusted (✎ or double-tap) and deleted (✕, 🗑️ or Delete key).
    v3: 🖼️ Image library (?lib=1 and ✏️ Decorate → 🖼️ Library) – Home Hub's 'Cookbook Images' tab + 📷 Cookbook Images folder.
                   The home page shows every book; ✏️ Decorate adds stickers, tape, photos, notes, text, page looks + themes. */
 (function () {
@@ -153,7 +154,7 @@
   function itemHtml(it) {
     const v = esc(it.v), st = `--x:${+it.x || 0};--y:${+it.y || 0};--w:${+it.w || 20};--r:${+it.r || 0};${it.c ? `--c:${esc(it.c)};` : ''}${it.f && it.t === 'x' ? `--f:'${esc(it.f)}';` : ''}`;
     if (it.t === 's') return `<div class="dk s" style="${st}">${v}</div>`;
-    if (it.t === 't') return `<div class="dk t tp-${esc(it.p || 'plain')}" style="${st}"></div>`;
+    if (it.t === 't') return `<div class="dk t" style="${st}--h:${it.h != null ? +it.h : .2};"><div class="tb tp-${esc(it.p || 'plain')}"></div></div>`;
     if (it.t === 'p') return `<div class="dk p" style="${st}"><div class="fr f-${esc(it.f || 'polaroid')}" style="position:relative"><img src="${esc(pic(it.v))}" alt="" referrerpolicy="no-referrer">${it.f === 'polaroid' || !it.f ? `<div class="cap">${esc(it.cap || '')}</div>` : ''}</div></div>`;
     if (it.t === 'n') return `<div class="dk n" style="${st}">${v}</div>`;
     if (it.t === 'x') return `<div class="dk x" style="${st}">${v}</div>`;
@@ -191,7 +192,7 @@
     const el = root.querySelector(`.paper[data-pk="${CSS.escape(sel.pk)}"] .dk[data-n="${sel.n}"]`); if (!el) return;
     el.classList.add('sel');
     const it = DECO[sel.pk].items[sel.n];
-    el.insertAdjacentHTML('beforeend', `<button type="button" class="hd dl" data-h="del" aria-label="Remove">✕</button><button type="button" class="hd rs" data-h="rs" aria-label="Resize">⤡</button><button type="button" class="hd ro" data-h="ro" aria-label="Rotate">↻</button><button type="button" class="hd up" data-h="up" aria-label="Bring to front">⬆</button>${['n', 'x', 'p'].includes(it.t) ? '<button type="button" class="hd ed" data-h="ed" aria-label="Edit">✎</button>' : ''}`);
+    el.insertAdjacentHTML('beforeend', `<button type="button" class="hd dl" data-h="del" aria-label="Remove">✕</button><button type="button" class="hd rs" data-h="rs" aria-label="Resize">⤡</button><button type="button" class="hd ro" data-h="ro" aria-label="Rotate">↻</button><button type="button" class="hd up" data-h="up" aria-label="Bring to front">⬆</button><button type="button" class="hd ed" data-h="ed" aria-label="Adjust">✎</button>`);
   }
   /* drag / resize / rotate with pointer events */
   let drag = null;
@@ -224,6 +225,7 @@
     d.el.style.setProperty('--x', it.x); d.el.style.setProperty('--y', it.y); d.el.style.setProperty('--w', it.w); d.el.style.setProperty('--r', it.r);
   }, { passive: false });
   document.addEventListener('pointerup', () => { if (drag) { save(drag.paper.dataset.pk); drag = null; } });
+  document.addEventListener('dblclick', e => { if (!editing) return; const dk = e.target.closest('.dk'); if (dk && sel) editItem(sel.pk, sel.n); });
 
   /* ---------- toolbar + panels ---------- */
   function showTools() {
@@ -318,15 +320,60 @@
     paper.className = paper.className.replace(/\bp-\w+/g, '').trim() + ' ' + paperClass(pk);
     paper.style.backgroundColor = ((DECO[pk] || {}).look || {}).tint || '';
   }
+  /* ✎ adjust anything you added: size, turn, thickness (tape), look, words – plus copy, back/front, delete */
   function editItem(pk, n) {
     const it = DECO[pk].items[n], paper = root.querySelector(`.paper[data-pk="${CSS.escape(pk)}"]`);
-    const field = it.t === 'p' ? `<input type="text" id="ev" value="${esc(it.cap || '')}" placeholder="Caption">` : `<textarea id="ev">${esc(it.v)}</textarea>`;
-    const cols = it.t === 'n' ? NOTE_COLORS : COLORS.concat(['#ffffff']);
-    panel('✎ Edit', field + (it.t !== 'p' ? `<h4>Color</h4>${swatches(cols, it.c, 'data-c')}` : '') + `<div class="row2"><button type="button" class="pri" id="sv">Save</button></div>`, p => {
-      p.addEventListener('click', e => { const c = e.target.closest('[data-c]'); if (c) { it.c = c.dataset.c; p.querySelectorAll('[data-c]').forEach(x => x.classList.toggle('on', x === c)); } });
-      $('#sv', p).onclick = () => { const v = $('#ev', p).value; if (it.t === 'p') it.cap = v.trim(); else it.v = v; drawDeco(paper); save(pk); closePanel(); };
+    const NAMES = { s: '😀 Sticker', t: '🎀 Tape', p: '📷 Photo', n: '📝 Note', x: '🔤 Words' };
+    let body = '';
+    if (it.t === 's') body += `<h4>Sticker</h4><div class="row2" style="margin-top:0"><input type="text" id="ev" value="${esc(it.v)}" style="flex:1"><button type="button" class="ghost" id="pickS">Pick another</button></div>`;
+    if (it.t === 'n' || it.t === 'x') body += `<h4>${it.t === 'n' ? 'Note' : 'Words'}</h4><textarea id="ev">${esc(it.v)}</textarea>`;
+    if (it.t === 'p') body += `<h4>Frame</h4><div class="opts">${[['polaroid', 'Polaroid'], ['tape', 'Taped'], ['plain', 'Plain'], ['round', 'Circle']].map(([v, l]) => `<button type="button" class="opt${(it.f || 'polaroid') === v ? ' on' : ''}" data-fr="${v}">${l}</button>`).join('')}</div>
+      <h4>Caption (polaroid)</h4><input type="text" id="ev" value="${esc(it.cap || '')}" placeholder="Caption">`;
+    if (it.t === 't') body += `<h4>Pattern</h4><div class="opts">${TAPE.map(([v, l]) => `<button type="button" class="opt${(it.p || 'plain') === v ? ' on' : ''}" data-p="${v}">${l}</button>`).join('')}</div>`;
+    if (it.t === 'x') body += `<h4>Lettering</h4><div class="opts">${FONTS.map(([f, l]) => `<button type="button" class="opt${(it.f || 'Caveat') === f ? ' on' : ''}" data-font="${f}" style="font-family:'${f}'">${l}</button>`).join('')}</div>`;
+    if (it.t !== 's' && it.t !== 'p') body += `<h4>Color</h4>${swatches(it.t === 'n' ? NOTE_COLORS : COLORS.concat(['#ffffff']), it.c, 'data-c')}`;
+    body += `<h4>Size</h4><input type="range" id="szR" min="4" max="120" step="1" value="${Math.round(+it.w || 20)}">
+      ${it.t === 't' ? `<h4>Thickness</h4><input type="range" id="thR" min="6" max="70" step="1" value="${Math.round((it.h != null ? +it.h : .2) * 100)}">` : ''}
+      <h4>Turn</h4><div class="row2" style="margin-top:0"><input type="range" id="roR" min="-180" max="180" step="1" value="${Math.round(+it.r || 0)}" style="flex:1"><button type="button" class="ghost" id="ro0">Straight</button></div>
+      <div class="row2"><button type="button" class="pri" id="sv">Done</button><button type="button" class="ghost" id="dup">⧉ Copy</button><button type="button" class="ghost" id="back">⬇ To back</button><button type="button" class="ghost" id="front">⬆ To front</button><button type="button" class="ghost dangerB" id="del">🗑️ Delete</button></div>`;
+    const redraw = () => { drawDeco(paper); select(pk, n); save(pk); };
+    panel('✎ ' + NAMES[it.t], body, p => {
+      p.classList.add('adj');
+      p.addEventListener('click', e => {
+        const on = (sel2, el) => p.querySelectorAll(sel2).forEach(x => x.classList.toggle('on', x === el));
+        const c = e.target.closest('[data-c]'), pt = e.target.closest('[data-p]'), fr = e.target.closest('[data-fr]'), fo = e.target.closest('[data-font]');
+        if (c) { it.c = c.dataset.c; on('[data-c]', c); redraw(); }
+        if (pt) { it.p = pt.dataset.p; on('[data-p]', pt); redraw(); }
+        if (fr) { it.f = fr.dataset.fr; on('[data-fr]', fr); redraw(); }
+        if (fo) { it.f = fo.dataset.font; on('[data-font]', fo); redraw(); }
+      });
+      const ev = $('#ev', p); if (ev) ev.oninput = () => { if (it.t === 'p') it.cap = ev.value; else if (ev.value.trim()) it.v = it.t === 's' ? ev.value.trim().slice(0, 8) : ev.value; redraw(); };
+      if ($('#pickS', p)) $('#pickS', p).onclick = () => panel('😀 Pick a sticker', Object.keys(STICKERS).map(g => `<h4>${g}</h4><div class="grid">${STICKERS[g].map(s => `<button type="button" data-s="${s}">${s}</button>`).join('')}</div>`).join(''),
+        q2 => q2.addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (b) { it.v = b.dataset.s; redraw(); editItem(pk, n); } }));
+      $('#szR', p).oninput = e => { it.w = +e.target.value; redraw(); };
+      if ($('#thR', p)) $('#thR', p).oninput = e => { it.h = +e.target.value / 100; redraw(); };
+      $('#roR', p).oninput = e => { it.r = +e.target.value; redraw(); };
+      $('#ro0', p).onclick = () => { it.r = 0; $('#roR', p).value = 0; redraw(); };
+      $('#sv', p).onclick = () => { closePanel(); };
+      $('#dup', p).onclick = () => { const arr = DECO[pk].items, cp = JSON.parse(JSON.stringify(it)); cp.x = (+cp.x || 0) + 4; cp.y = (+cp.y || 0) + 4; arr.push(cp); n = arr.length - 1; drawDeco(paper); select(pk, n); save(pk); editItem(pk, n); };
+      $('#back', p).onclick = () => { const arr = DECO[pk].items; arr.unshift(arr.splice(n, 1)[0]); n = 0; redraw(); };
+      $('#front', p).onclick = () => { const arr = DECO[pk].items; arr.push(arr.splice(n, 1)[0]); n = arr.length - 1; redraw(); };
+      $('#del', p).onclick = () => removeItem(pk, n);
     });
   }
+  function removeItem(pk, n) {
+    const paper = root.querySelector(`.paper[data-pk="${CSS.escape(pk)}"]`);
+    DECO[pk].items.splice(n, 1); sel = null; closePanel(); drawDeco(paper); save(pk);
+  }
+  /* computer keyboard: Delete/Backspace removes the picked item, arrows nudge it */
+  document.addEventListener('keydown', e => {
+    if (!editing || !sel || /input|textarea|select/i.test((document.activeElement || {}).tagName || '')) return;
+    const it = DECO[sel.pk] && DECO[sel.pk].items[sel.n]; if (!it) return;
+    if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); return removeItem(sel.pk, sel.n); }
+    const mv = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!mv) return;
+    e.preventDefault(); const step = e.shiftKey ? 3 : .5; it.x = +((+it.x || 0) + mv[0] * step).toFixed(2); it.y = +((+it.y || 0) + mv[1] * step).toFixed(2);
+    const s = sel; drawDeco(root.querySelector(`.paper[data-pk="${CSS.escape(s.pk)}"]`)); select(s.pk, s.n); save(s.pk);
+  });
   async function shrink(file) {
     return new Promise((ok, no) => { const img = new Image(); img.onload = () => { const s = Math.min(1, 1400 / Math.max(img.width, img.height)), c = document.createElement('canvas');
       c.width = img.width * s; c.height = img.height * s; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); ok(c.toDataURL('image/jpeg', .85)); }; img.onerror = no; img.src = URL.createObjectURL(file); });
