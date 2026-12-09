@@ -160,3 +160,13 @@ a.ghost { text-decoration: none; display: inline-block; }
 .panel input[type=range] { width: 100%; accent-color: #8f73d1; }
 .dangerB { background: #fde4e4 !important; color: #a12a2a !important; }
 .panel.adj { max-height: 46vh; } /* keeps the item in view while you adjust it */
+
+/* hidden built-in parts (v3.2) + hint that they can be tapped in Decorate */
+.paper[data-hide~="emoji"] [data-part="emoji"] { display: none !important; }
+.paper[data-hide~="title"] [data-part="title"] { display: none !important; }
+.paper[data-hide~="count"] [data-part="count"] { display: none !important; }
+.paper[data-hide~="label"] [data-part="label"] { display: none !important; }
+.paper[data-hide~="cover"] [data-part="cover"] { display: none !important; }
+.editing [data-part] { cursor: pointer; outline: 1px dashed transparent; outline-offset: 3px; }
+.editing [data-part]:hover { outline-color: rgba(143,115,209,.6); }
+.dk.x.nw { width: max-content; } .dk.x.bold { font-weight: 700; }

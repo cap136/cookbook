@@ -1,6 +1,7 @@
 /* Home Hub Cookbooks – reader + scrapbook editor (cap136/cookbook)
    Shared link:   ?b=BOOK_ID&t=SHARE_KEY        → read-only (with its decorations)
    Owner (you):   open from Home Hub (✨ Scrapbook) – the app key is kept on this device only.
+   v3.2: built-in page parts (book emoji, title, recipe count, label, cover photo) – tap in Decorate to hide them or make them movable + editable.
    v3.1: every sticker, tape, photo, note and words can be adjusted (✎ or double-tap) and deleted (✕, 🗑️ or Delete key).
    v3: 🖼️ Image library (?lib=1 and ✏️ Decorate → 🖼️ Library) – Home Hub's 'Cookbook Images' tab + 📷 Cookbook Images folder.
                   The home page shows every book; ✏️ Decorate adds stickers, tape, photos, notes, text, page looks + themes. */
@@ -97,13 +98,13 @@
   /* ---------- pages ---------- */
   function buildPages() {
     const b = BOOK, emo = b.emoji || THEME.e || '📖', E = resolve(D), P = [];
-    P.push({ pk: 'cover', cls: 'cover', html: `${b.cover ? `<img class="cimg" src="${esc(pic(b.cover))}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : `<div class="ce">${esc(emo)}</div>`}
-      <h1>${esc(b.name || 'Cookbook')}</h1><div class="cs">${E.length} recipe${E.length === 1 ? '' : 's'}</div><div class="cb">${esc(emo)} Home Hub cookbook</div>` });
-    if (String(b.intro || '').trim()) P.push({ pk: 'welcome', html: `<h2>${esc(emo)} Welcome</h2><div class="intro">${esc(b.intro)}</div>` });
+    P.push({ pk: 'cover', cls: 'cover', html: `${b.cover ? `<img class="cimg" data-part="cover" src="${esc(pic(b.cover))}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : `<div class="ce" data-part="emoji">${esc(emo)}</div>`}
+      <h1 data-part="title">${esc(b.name || 'Cookbook')}</h1><div class="cs" data-part="count">${E.length} recipe${E.length === 1 ? '' : 's'}</div><div class="cb" data-part="label">${esc(emo)} Home Hub cookbook</div>` });
+    if (String(b.intro || '').trim()) P.push({ pk: 'welcome', html: `<h2 data-part="title"><span data-part="emoji">${esc(emo)}</span> Welcome</h2><div class="intro">${esc(b.intro)}</div>` });
     const tocAt = P.length; P.push({ pk: 'toc', html: '' });
     const start = {}; let last = null;
     E.forEach(e => {
-      if (e.section !== last) { if (e.section) P.push({ pk: 'sec:' + e.section, cls: 'section', html: `<div class="se">${esc(emo)}</div><h2>${esc(e.section)}</h2><div class="small">${E.filter(x => x.section === e.section).length} recipes</div>` }); last = e.section; }
+      if (e.section !== last) { if (e.section) P.push({ pk: 'sec:' + e.section, cls: 'section', html: `<div class="se" data-part="emoji">${esc(emo)}</div><h2 data-part="title">${esc(e.section)}</h2><div class="small" data-part="count">${E.filter(x => x.section === e.section).length} recipes</div>` }); last = e.section; }
       const r = e.r, steps = String(r.steps || '').split(/\n+/).map(s => s.replace(/^\s*(\d+[.)]|[-•*])\s*/, '').trim()).filter(Boolean);
       start[r.id] = P.length;
       P.push({ pk: 'r:' + r.id, html: `${pic(r.photo) ? `<img class="hero" src="${esc(pic(r.photo))}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
@@ -115,12 +116,38 @@
         ${/^https?:\/\//.test(r.source || '') ? `<p class="small">Original recipe: <a href="${esc(r.source)}" target="_blank" rel="noopener">${esc(String(r.source).replace(/^https?:\/\/(www\.)?/, '').split('/')[0])}</a></p>` : ''}` });
     });
     if (!E.length) P.push({ pk: 'empty', html: `<h2>No recipes yet</h2><p class="small">Add recipes to this book in Home Hub (📚 Books on any recipe), or set it to fill itself.</p>` });
-    P.push({ pk: 'end', cls: 'endp', html: `<div class="end">${esc(emo)}<br>The End</div>` });
+    P.push({ pk: 'end', cls: 'endp', html: `<div class="end"><span data-part="emoji">${esc(emo)}</span><br><span data-part="title">The End</span></div>` });
     let toc = '', ls = null;
     E.forEach(e => { if (e.section !== ls) { if (e.section) toc += `<div class="ts">${esc(e.section)}</div>`; ls = e.section; } toc += `<a data-go="${start[e.r.id]}"><span>${esc(e.r.name)}</span><span>${start[e.r.id] + 1}</span></a>`; });
     P[tocAt].html = `<h2>Contents</h2><div class="toc">${toc || '<p class="small">Nothing here yet.</p>'}</div>`;
     return P;
   }
+  /* built-in parts of a page (book emoji, title, recipe count, label, cover photo) can be hidden per page, or on every page via the book theme */
+  const PART_NAMES = { emoji: 'book emoji', title: 'title', count: 'recipe count', label: '“Home Hub cookbook” label', cover: 'cover photo' };
+  function hiddenParts(pk) { const own = ((DECO[pk] || {}).look || {}).hide || [], all = (pk !== 'book' && THEME.hideAll) || []; return [...new Set(own.concat(all))]; }
+  function partPanel(pk, part) {
+    const paper = root.querySelector(`.paper[data-pk="${CSS.escape(pk)}"]`), look = pageData(pk).look, th = pageData('book');
+    panel('Built-in ' + (PART_NAMES[part] || part), `<p class="small">This comes with the page${part === 'emoji' ? ' (it’s the book’s emoji – change it in Home Hub)' : ''}, so it can’t be dragged like a sticker. Make it movable to drag, resize, turn and edit it (changing words here only changes this page – the book’s real name lives in Home Hub), or just hide it.</p>
+      <div class="row2"><button type="button" class="pri" id="mv">✋ Make it movable + editable</button><button type="button" class="ghost" id="h1">🙈 Hide on this page</button>${part === 'emoji' || part === 'label' ? `<button type="button" class="ghost" id="hA">🙈 Hide on every page</button>` : ''}</div>`, p => {
+      /* swap the built-in part for a copy you can drag, resize, turn and edit (words or sticker), placed where it was */
+      $('#mv', p).onclick = () => {
+        const el = paper.querySelector(`[data-part="${part}"]`), pr = paper.getBoundingClientRect(), r = el.getBoundingClientRect(), pw = paper.clientWidth, cs = getComputedStyle(el);
+        const x = (r.left - pr.left) / pw * 100, y = (r.top - pr.top) / pw * 100, w = Math.max(8, Math.min(100, r.width / pw * 100));
+        let it;
+        if (part === 'emoji') { const sw = r.height / pw * 100 / .82; it = { t: 's', v: el.textContent.trim(), w: +sw.toFixed(2), x: +(x + r.width / pw * 50 - sw / 2).toFixed(2), y: +y.toFixed(2), r: 0 }; }
+        else if (part === 'cover') { it = { t: 'p', v: BOOK.cover, f: 'plain', cap: '', w: +w.toFixed(2), x: +x.toFixed(2), y: +y.toFixed(2), r: 0 }; }
+        else { const fam = cs.fontFamily.split(',')[0].replace(/['"]/g, '').trim(), fw = parseFloat(cs.fontSize) / .16 / pw * 100;
+          const ww = Math.max(w, fw * 0.6), cx = x + r.width / pw * 50;
+          it = { t: 'x', nw: 1, b: +cs.fontWeight >= 600 ? 1 : 0, v: el.innerText.trim(), c: cs.color.startsWith('rgb') ? rgbHex(cs.color) : cs.color, f: fam, w: +fw.toFixed(2), x: +(x).toFixed(2), y: +(y - 1).toFixed(2), r: 0 }; }
+        look.hide = [...new Set((look.hide || []).concat(part))]; paper.dataset.hide = hiddenParts(pk).join(' ');
+        pageData(pk).items.push(it); drawDeco(paper); select(pk, pageData(pk).items.length - 1); save(pk); closePanel();
+        editItem(pk, pageData(pk).items.length - 1);
+      };
+      $('#h1', p).onclick = () => { look.hide = [...new Set((look.hide || []).concat(part))]; paper.dataset.hide = hiddenParts(pk).join(' '); save(pk); closePanel(); };
+      if ($('#hA', p)) $('#hA', p).onclick = () => { th.hideAll = [...new Set((th.hideAll || []).concat(part))]; THEME = themeOf(th); save('book'); closePanel(); const at = cur; renderBook(at); };
+    });
+  }
+  const rgbHex = c => { const m = c.match(/\d+/g); return m ? '#' + m.slice(0, 3).map(n => (+n).toString(16).padStart(2, '0')).join('') : '#2a2233'; };
   function paperClass(pk) { const look = (DECO[pk] && DECO[pk].look) || {}; return 'p-' + (look.paper || THEME.paper || 'cream'); }
   function renderBook(startAt) {
     applyTheme(THEME);
@@ -129,7 +156,7 @@
     root = document.createElement('div'); root.id = 'bkRoot'; if (editing) root.classList.add('editing');
     root.innerHTML = `<div class="bkBar">${owner ? '<button type="button" data-home="1">‹ Shelf</button>' : ''}<b>${esc(BOOK.emoji || '📖')} ${esc(BOOK.name)}</b><span class="cnt"></span>
       ${owner ? `<button type="button" data-edit="1" class="${editing ? 'on' : ''}">${editing ? '✓ Done' : '✏️ Decorate'}</button><button type="button" data-share="1">🔗</button>` : ''}<button type="button" data-print="1">🖨️</button></div>
-      <div class="bkWrap"><div class="bkPages">${PAGES.map((p, i) => `<section class="bkPage" data-i="${i}"><div class="paper ${p.cls || ''} ${paperClass(p.pk)}" data-pk="${esc(p.pk)}" style="${pageTint(p.pk)}">${p.html}<span class="pn">${i + 1}</span><div class="deco"></div></div></section>`).join('')}</div>
+      <div class="bkWrap"><div class="bkPages">${PAGES.map((p, i) => `<section class="bkPage" data-i="${i}"><div class="paper ${p.cls || ''} ${paperClass(p.pk)}" data-pk="${esc(p.pk)}" data-hide="${esc(hiddenParts(p.pk).join(' '))}" style="${pageTint(p.pk)}">${p.html}<span class="pn">${i + 1}</span><div class="deco"></div></div></section>`).join('')}</div>
       <button type="button" class="bkNav bkPrev" aria-label="Previous page">‹</button><button type="button" class="bkNav bkNext" aria-label="Next page">›</button></div>
       <div class="saved">Saved ✓</div>`;
     document.body.innerHTML = ''; document.body.appendChild(root);
@@ -157,7 +184,7 @@
     if (it.t === 't') return `<div class="dk t" style="${st}--h:${it.h != null ? +it.h : .2};"><div class="tb tp-${esc(it.p || 'plain')}"></div></div>`;
     if (it.t === 'p') return `<div class="dk p" style="${st}"><div class="fr f-${esc(it.f || 'polaroid')}" style="position:relative"><img src="${esc(pic(it.v))}" alt="" referrerpolicy="no-referrer">${it.f === 'polaroid' || !it.f ? `<div class="cap">${esc(it.cap || '')}</div>` : ''}</div></div>`;
     if (it.t === 'n') return `<div class="dk n" style="${st}">${v}</div>`;
-    if (it.t === 'x') return `<div class="dk x" style="${st}">${v}</div>`;
+    if (it.t === 'x') return `<div class="dk x${it.nw ? ' nw' : ''}${it.b ? ' bold' : ''}" style="${st}">${v}</div>`;
     return '';
   }
   function drawDeco(paper) {
@@ -288,6 +315,7 @@
     if (k === 'page') { const pk = curPaper().dataset.pk, look = pageData(pk).look;
       return panel('📄 This page', `<h4>Paper</h4><div class="opts">${PAPERS.map(([v, l]) => `<button type="button" class="opt${(look.paper || '') === v ? ' on' : ''}" data-paper="${v}">${l}</button>`).join('')}</div>
         <h4>Tint</h4>${swatches(['#fffdf7', '#fff3f6', '#f3fff6', '#f2f7ff', '#f7f2ff', '#fff8e6', '#f1e6d6'], look.tint, 'data-tint')}
+        ${hiddenParts(pk).length ? `<h4>Hidden built-in parts</h4><div class="row2" style="margin-top:0"><button type="button" class="ghost" id="showP">👀 Show ${hiddenParts(pk).map(x => PART_NAMES[x] || x).join(', ')} again</button></div>` : ''}
         <div class="row2"><button type="button" class="ghost" id="resetP">Use the book’s look</button><button type="button" class="ghost" id="clearP">Clear stickers on this page</button></div>`, p => {
         p.addEventListener('click', e => {
           const a = e.target.closest('[data-paper]'), t = e.target.closest('[data-tint]');
@@ -295,6 +323,7 @@
           if (t) look.tint = t.dataset.tint;
           if (a || t) { restyle(pk); save(pk); p.querySelectorAll('[data-paper]').forEach(x => x.classList.toggle('on', x.dataset.paper === look.paper)); p.querySelectorAll('[data-tint]').forEach(x => x.classList.toggle('on', x.dataset.tint === look.tint)); }
         });
+        if ($('#showP', p)) $('#showP', p).onclick = () => { delete look.hide; const th = pageData('book'); if (th.hideAll) { delete th.hideAll; THEME = themeOf(th); save('book'); } save(pk); closePanel(); const at = cur; renderBook(at); };
         $('#resetP', p).onclick = () => { pageData(pk).look = {}; restyle(pk); save(pk); closePanel(); };
         $('#clearP', p).onclick = () => { if (confirm('Remove everything you added on this page?')) { pageData(pk).items = []; drawDeco(curPaper()); save(pk); closePanel(); } };
       }); }
@@ -502,6 +531,7 @@
     if (t.closest('[data-edit]')) { const at = cur; editing = !editing; deselect(); closePanel(); return renderBook(at); }
     if (t.closest('[data-share]')) return shareBook();
     const g = t.closest('[data-go]'); if (g && !editing) return go(+g.dataset.go);
+    const part = editing && !t.closest('.dk') && t.closest('[data-part]'); if (part) return partPanel(part.closest('.paper').dataset.pk, part.dataset.part);
   }
   async function shareBook() {
     let r; try { r = await api('bookShare', { id: BOOK.id }); } catch (e) { return alert('Couldn’t make a link: ' + e.message); }
