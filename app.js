@@ -15,6 +15,8 @@
   const API = (window.COOKBOOK_CONFIG || {}).api;
   const $ = (s, el) => (el || document).querySelector(s);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  /* v3.8: times read as hours once they reach an hour (135 → "2 hr 15 min") */
+  const mins = m => { m = Math.round(+m || 0); if (m <= 0) return ''; const h = Math.floor(m / 60), r = m % 60; return h ? h + ' hr' + (r ? ' ' + r + ' min' : '') : r + ' min'; };
   const pic = u => { u = String(u || '').trim(); const m = /drive\.google\.com/.test(u) && u.match(/[-\w]{25,}/); return m ? 'https://drive.google.com/thumbnail?sz=w1200&id=' + m[0] : u; };
   const list = s => String(s || '').split(/\s*[,\n]\s*/).map(x => x.trim()).filter(Boolean);
   const parse = (s, d) => { try { return s ? JSON.parse(s) : d; } catch (e) { return d; } };
@@ -123,7 +125,7 @@
       const r = e.r, steps = String(r.steps || '').split(/\n+/).map(s => s.replace(/^\s*(\d+[.)]|[-•*])\s*/, '').trim()).filter(Boolean);
       start[r.id] = P.length;
       P.push({ pk: 'r:' + r.id, html: `${pic(r.photo) ? cropImg(r.photo, ((DECO['r:' + r.id] || {}).look || {}).crop, 'hero', 'data-part="photo"', 'auto') : ''}
-        <h2 data-part="title">${esc(r.name)}</h2><div class="meta">${[r.cat, r.servings ? r.servings + ' servings' : '', r.prep ? 'prep ' + r.prep + ' min' : '', r.cook ? 'cook ' + r.cook + ' min' : '', r.rating ? '★'.repeat(Math.min(5, +r.rating)) : ''].filter(Boolean).map(esc).join(' · ')}</div>
+        <h2 data-part="title">${esc(r.name)}</h2><div class="meta">${[r.cat, r.servings ? r.servings + ' servings' : '', r.prep ? 'prep ' + mins(r.prep) : '', r.cook ? 'cook ' + mins(r.cook) : '', r.rating ? '★'.repeat(Math.min(5, +r.rating)) : ''].filter(Boolean).map(esc).join(' · ')}</div>
         ${e.note ? `<div class="bnote">${esc(e.note)}</div>` : ''}
         ${e.ing.length ? `<h3>Ingredients</h3><ul class="ing">${e.ing.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
         ${steps.length ? `<h3>Steps</h3><ol class="steps">${steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}
