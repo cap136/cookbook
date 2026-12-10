@@ -1,6 +1,8 @@
 /* Home Hub Cookbooks – reader + scrapbook editor (cap136/cookbook)
    Shared link:   ?b=BOOK_ID&t=SHARE_KEY        → read-only (with its decorations)
    Owner (you):   open from Home Hub (✨ Scrapbook) – the app key is kept on this device only.
+   v4.7: curved and wavy text – Curve (smile ↔ rainbow arch) and Wave sliders in Effects, for words you add and one-line page text
+         (titles, headings, recipe details, recipe count, label). Works with every other effect.
    v4.6: text effects on any text – tap any words on a page (titles, recipe details, ingredients, steps, notes, headings, welcome words,
          contents…) and pick an effect: shadow, lift, 3D pop, glow, neon, highlight, gradient, outline only. An outline (thin / medium / thick,
          any color) can go with any effect. Text color for page text too. "Use on every page" puts the same look on that kind of text in the whole book.
@@ -268,7 +270,7 @@
       <h4>Width</h4><input type="range" id="pxR" min="10" max="400" step="1" value="${Math.round((+(partPosOr(pk, part).sx) || 1) * 100)}">
       <h4>Height</h4><input type="range" id="pyR" min="10" max="400" step="1" value="${Math.round((+(partPosOr(pk, part).sy) || 1) * 100)}">
       ${renameHtml(pk, part)}${isPic ? '<div class="row2" style="margin-top:0"><button type="button" class="pri" id="crop">✂️ Crop &amp; zoom</button></div>' : ''}
-      ${isPic ? '' : fxHtml(fxOf(pk, part) || {}, false, true) + `<div class="row2"><button type="button" class="ghost" id="fxAll">Use this look on every page</button>${own || allFx ? '<button type="button" class="ghost" id="fx0">No effects</button>' : ''}</div>${allFx ? '<p class="small">This kind of text has a look for every page. Changing it here changes just this page.</p>' : ''}`}
+      ${isPic ? '' : fxHtml(fxOf(pk, part) || {}, false, true, canCurvePart(paper && paper.querySelector(`[data-part="${part}"]`), part)) + `<div class="row2"><button type="button" class="ghost" id="fxAll">Use this look on every page</button>${own || allFx ? '<button type="button" class="ghost" id="fx0">No effects</button>' : ''}</div>${allFx ? '<p class="small">This kind of text has a look for every page. Changing it here changes just this page.</p>' : ''}`}
       <div class="row2"><button type="button" class="ghost" id="rs0">Put it back where it was</button><button type="button" class="ghost" id="h1">🙈 Hide on this page</button>${!['title', 'count', 'cover', 'photo'].includes(part) ? `<button type="button" class="ghost" id="hA">🙈 Hide on every page</button>` : ''}</div>`, p => {
       if ($('#crop', p)) $('#crop', p).onclick = () => cropPanel(part === 'cover' ? coverTarget() : heroTarget(pk));
       if (!isPic) {
@@ -284,6 +286,12 @@
           if (!Object.keys(look.fx[part]).length && !allFx) delete look.fx[part];
           histBreak(); applyParts(paper); after(); save(pk);
           if (r === 'panel') { const b = $('.panel .pbody'), y = b ? b.scrollTop : 0; partPanel(pk, part); const b2 = $('.panel .pbody'); if (b2) b2.scrollTop = y; }
+        });
+        p.addEventListener('input', e => {
+          if (!e.target.matches('[data-fcv],[data-fwv]')) return;
+          look.fx = look.fx || {}; if (!look.fx[part]) look.fx[part] = JSON.parse(JSON.stringify(fxOf(pk, part) || {}));
+          fxInput(e, look.fx[part]); if (!Object.keys(look.fx[part]).length && !allFx) delete look.fx[part];
+          applyParts(paper); if (sel) placeSel(); save(pk);
         });
       }
       if ($('#rnS', p)) $('#rnS', p).onclick = () => doRename(pk, part, $('#rnV', p).value, $('#rnSt', p));
@@ -308,7 +316,7 @@
       <div class="saved">Saved ✓</div>`;
     document.body.innerHTML = ''; document.body.appendChild(root);
     root.querySelectorAll('.paper').forEach(p => drawDeco(p));
-    sizeAll();
+    sizeAll(); requestAnimationFrame(rebendAll);
     const P = $('.bkPages', root), cnt = $('.cnt', root);
     const upd = () => { cur = Math.round(P.scrollLeft / Math.max(1, P.clientWidth)); cnt.textContent = (cur + 1) + ' / ' + PAGES.length; };
     P.addEventListener('scroll', () => requestAnimationFrame(upd));
@@ -356,7 +364,7 @@
     if (ol) L.push(`-webkit-text-stroke:${OLW[Math.min(3, ol)]}em ${esc(oc || '#2a2233')};paint-order:stroke fill`);
     return L.join(';') + (L.length ? ';' : '');
   }
-  function fxHtml(o, noBg, tcRow) {
+  function fxHtml(o, noBg, tcRow, canCurve) {
     const legacy = o.ef === 'outline', ef = legacy ? '' : (o.ef || ''), hollow = ef === 'hollow';
     let ol = legacy ? (+o.ol || 2) : (+o.ol || 0); if (hollow) ol = ol || 2;
     let h = tcRow ? `<h4 id="fxSec">Text color</h4>${swatches(['#2a2233', '#3a3226', '#7a5cc2', '#b3263a', '#2f6fb3', '#3f8f6b', '#ffffff'], o.tc || '', 'data-ftc')}<div class="row2" style="margin-top:6px"><button type="button" class="ghost" data-ftc0="1">Usual color</button></div>` : '';
@@ -365,6 +373,9 @@
     if (ef === 'gradient') h += `<h4>To color</h4>${swatches(FX_COLS, o.ec2 || '#c9b6f2', 'data-ec2')}`;
     h += `<h4>${hollow ? 'Outline thickness' : 'Outline (goes with any effect)'}</h4><div class="opts">${[[0, 'None'], [1, 'Thin'], [2, 'Medium'], [3, 'Thick']].filter(([v]) => !(hollow && !v)).map(([v, l]) => `<button type="button" class="opt${ol === v ? ' on' : ''}" data-fol="${v}">${l}</button>`).join('')}</div>`;
     if (ol && !hollow) h += `<h4>Outline color</h4>${swatches(FX_COLS, o.oc || (legacy ? o.ec || '#ffffff' : '#2a2233'), 'data-foc')}`;
+    if (canCurve) h += `<h4>Curve</h4><input type="range" id="fxCv" data-fcv="1" min="-100" max="100" step="1" value="${+o.cv || 0}"><div class="small" style="display:flex;justify-content:space-between"><span>Smile</span><span>Straight</span><span>Rainbow</span></div>
+      <h4>Wave</h4><input type="range" id="fxWv" data-fwv="1" min="0" max="100" step="1" value="${+o.wv || 0}">
+      ${+o.cv || +o.wv ? '<div class="row2"><button type="button" class="ghost" data-fst="1">Make it straight again</button></div>' : ''}`;
     return h;
   }
   /* a tap in the effects part of an edit box → changes o; 'panel' = redraw the box too, 'draw' = just the page */
@@ -374,6 +385,7 @@
     const ef = t.closest('[data-ef]'); if (ef) { if (ef.dataset.ef) o.ef = ef.dataset.ef; else delete o.ef; delete o.ec; delete o.ec2; return 'panel'; }
     const fo = t.closest('[data-fol]'); if (fo) { const v = +fo.dataset.fol; if (v) o.ol = v; else { delete o.ol; delete o.oc; } return 'panel'; }
     if (t.closest('[data-ftc0]')) { delete o.tc; return 'panel'; }
+    if (t.closest('[data-fst]')) { delete o.cv; delete o.wv; return 'panel'; }
     let v;
     if ((v = pick('data-ec2'))) { o.ec2 = v; return 'draw'; }
     if ((v = pick('data-ec'))) { o.ec = v; return 'draw'; }
@@ -381,6 +393,76 @@
     if ((v = pick('data-ftc'))) { o.tc = v; return 'draw'; }
     return null;
   }
+  /* slider moves in the effects part of an edit box */
+  function fxInput(e, o) {
+    const t = e.target; if (!t.matches || !t.matches('[data-fcv],[data-fwv]')) return false;
+    const k = t.matches('[data-fcv]') ? 'cv' : 'wv', v = +t.value; if (v) o[k] = v; else delete o[k]; return true;
+  }
+  /* ---------- curved + wavy text (v4.7) ----------
+     the text is split into letters (each word kept together so lines still wrap between words), then every letter is moved and turned
+     along a circle (Curve) and/or a wave (Wave). Positions are in em, so they grow and shrink with the page. */
+  const CURVE_PARTS = ['title', 'count', 'label', 'meta', 'ingHead', 'stepsHead', 'notesHead'];
+  const canCurvePart = (el, part) => CURVE_PARTS.includes(part) && !!el && !el.querySelector('[data-part]');
+  const graphemes = s => { try { if (window.Intl && Intl.Segmenter) return [...new Intl.Segmenter().segment(s)].map(x => x.segment); } catch (e) {} return [...s]; };
+  function unbend(el) {
+    if (!el.dataset.bend) return;
+    el.querySelectorAll('.bw').forEach(w => w.replaceWith(document.createTextNode(w.textContent)));
+    el.normalize(); delete el.dataset.bend; delete el.dataset.bcfg;
+    el.style.removeProperty('padding-top'); el.style.removeProperty('padding-bottom'); delete el.dataset.pt0; delete el.dataset.pb0;
+    if (el.dataset.bgrad) { el.style.removeProperty('background-image'); delete el.dataset.bgrad; }
+  }
+  function bendText(el, o) {
+    o = o || {}; const cv = +o.cv || 0, wv = +o.wv || 0;
+    const key = JSON.stringify([cv, wv, o.ef || '', o.ec || '', o.ec2 || '']);
+    if (el.dataset.bend === key && el.querySelector('.bl')) return;
+    unbend(el); if (!cv && !wv) return;
+    const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), nodes = []; while (tw.nextNode()) nodes.push(tw.currentNode);
+    nodes.forEach(tn => {
+      const f = document.createDocumentFragment();
+      tn.data.split(/(\s+)/).forEach(seg => {
+        if (!seg) return; if (/^\s+$/.test(seg)) { f.appendChild(document.createTextNode(seg)); return; }
+        const w = document.createElement('span'); w.className = 'bw';
+        graphemes(seg).forEach(ch => { const l = document.createElement('span'); l.className = 'bl'; l.textContent = ch; w.appendChild(l); });
+        f.appendChild(w);
+      });
+      tn.replaceWith(f);
+    });
+    if (!el.dataset.pt0) { const cs = getComputedStyle(el); el.dataset.pt0 = cs.paddingTop; el.dataset.pb0 = cs.paddingBottom; }
+    el.dataset.bend = key; el.dataset.bcfg = JSON.stringify({ cv, wv, g: o.ef === 'gradient' ? [o.ec || FX_DEF.gradient, o.ec2 || '#c9b6f2'] : 0 });
+    layoutBend(el);
+  }
+  function layoutBend(el) {
+    const cfg = parse(el.dataset.bcfg || '', null), L = [...el.querySelectorAll('.bl')]; if (!cfg || !L.length || !el.offsetParent) return;
+    L.forEach(l => { l.style.transform = ''; });
+    const fs = parseFloat(getComputedStyle(el).fontSize) || 16, er = el.getBoundingClientRect(), sc = er.width / Math.max(1, el.offsetWidth) || 1;
+    /* letter spots inside the element, without its own turn/size (offset* ignore transforms) */
+    const at = l => { let x = 0, y = 0, n = l; while (n && n !== el) { x += n.offsetLeft; y += n.offsetTop; n = n.offsetParent; } return n === el ? { x, y } : null; };
+    const pos = L.map(l => at(l)), base = pos.every(Boolean) ? null : el.getBoundingClientRect();
+    const P = L.map((l, i) => { if (pos[i]) return { l, x: pos[i].x, y: pos[i].y, w: l.offsetWidth };
+      const r = l.getBoundingClientRect(); return { l, x: (r.left - base.left) / sc, y: Math.round((r.top - base.top) / sc), w: r.width / sc }; });
+    const lines = {}; P.forEach(p => { const k = Math.round(p.y / (fs * .5)); (lines[k] = lines[k] || []).push(p); });
+    if (cfg.g) el.style.setProperty('background-image', 'none'), el.dataset.bgrad = '1';
+    let up = 0, dn = 0;
+    Object.values(lines).forEach(row => {
+      const x0 = Math.min(...row.map(p => p.x)), x1 = Math.max(...row.map(p => p.x + p.w)), cx = (x0 + x1) / 2, W = Math.max(1, x1 - x0) / fs;
+      const th = Math.abs(cfg.cv) / 100 * Math.PI, R = th ? W / th : 0, sg = cfg.cv > 0 ? 1 : -1, ymax = R ? R * (1 - Math.cos(th / 2)) : 0;
+      const A0 = cfg.wv / 100 * .32; up = Math.max(up, (cfg.cv > 0 ? ymax : 0) + A0); dn = Math.max(dn, (cfg.cv < 0 ? ymax : 0) + A0);
+      row.forEach(p => {
+        const x = (p.x + p.w / 2 - cx) / fs; let dx = 0, dy = 0, rot = 0;
+        if (R) { const ph = x / R; dx = R * Math.sin(ph) - x; dy = sg * (R * (1 - Math.cos(ph)) - ymax); rot = sg * ph; }
+        if (cfg.wv) { const A = cfg.wv / 100 * .32, k = 2 * Math.PI / 3.2; dy += A * Math.sin(k * x); rot += Math.atan(A * k * Math.cos(k * x)) * .7; }
+        let s = `transform:translate(${dx.toFixed(3)}em,${dy.toFixed(3)}em) rotate(${rot.toFixed(4)}rad)`;
+        if (cfg.g) s += `;background-image:linear-gradient(90deg,${esc(cfg.g[0])},${esc(cfg.g[1])});background-size:${W.toFixed(3)}em 100%;background-position:${(-(p.x - x0) / fs).toFixed(3)}em 0;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent`;
+        p.l.setAttribute('style', s);
+      });
+    });
+    /* room above / below so the bent letters stay inside the box you tap and drag */
+    el.style.setProperty('padding-top', `calc(${el.dataset.pt0} + ${(up + .15).toFixed(3)}em)`);
+    el.style.setProperty('padding-bottom', `calc(${el.dataset.pb0} + ${(dn + .15).toFixed(3)}em)`);
+  }
+  const rebendAll = () => { if (root) root.querySelectorAll('[data-bcfg]').forEach(layoutBend); };
+  if (document.fonts && document.fonts.ready) { document.fonts.ready.then(() => rebendAll()); try { document.fonts.addEventListener('loadingdone', () => requestAnimationFrame(rebendAll)); } catch (e) {} }
+  window.addEventListener('resize', () => requestAnimationFrame(rebendAll));
   const FX_PROPS = ['color', 'text-shadow', 'background-image', '-webkit-background-clip', 'background-clip', '-webkit-text-fill-color', '-webkit-text-stroke', 'paint-order'];
   const TEXT_PART = part => part !== 'cover' && part !== 'photo';
   function fxOf(pk, part) {
@@ -421,6 +503,7 @@
   function drawDeco(paper) {
     const pk = paper.dataset.pk, d = DECO[pk], layer = $('.deco', paper);
     layer.innerHTML = d && d.items ? d.items.map((it, i) => itemHtml(it).replace('<div class="dk', `<div data-n="${i}" class="dk`)).join('') : '';
+    if (d && d.items) d.items.forEach((it, i) => { if (it.t === 'x' && (+it.cv || +it.wv)) { const el = layer.querySelector(`.dk[data-n="${i}"]`); if (el) bendText(el, it); } });
     applyParts(paper);
     if (sel && sel.pk === pk) markSel(); else if (MS && MS.pk === pk) markMulti(); else if (!sel && !MS) hideCtx();
   }
@@ -458,7 +541,7 @@
       const p = pos[el.dataset.part];
       if (movedPos(p)) { el.dataset.moved = '1'; el.style.setProperty('--tx', +p.x || 0); el.style.setProperty('--ty', +p.y || 0); el.style.setProperty('--ts', p.s != null ? +p.s : 1); el.style.setProperty('--tr', +p.r || 0); el.style.setProperty('--tsx', +p.sx || 1); el.style.setProperty('--tsy', +p.sy || 1); }
       else if (el.dataset.moved) { delete el.dataset.moved; ['--tx', '--ty', '--ts', '--tr', '--tsx', '--tsy'].forEach(v => el.style.removeProperty(v)); }
-      if (TEXT_PART(el.dataset.part)) applyFx(el, fxOf(pk, el.dataset.part));
+      if (TEXT_PART(el.dataset.part)) { const fo = fxOf(pk, el.dataset.part); applyFx(el, fo); if (canCurvePart(el, el.dataset.part)) bendText(el, fo); }
     });
   }
   function selTarget() {
@@ -744,14 +827,14 @@
     const it = selItem(), s0 = Object.assign({}, sel);
     if (it ? (it.t !== 'x' && it.t !== 'n') : !renameKind(s0.pk, s0.part)) return;
     closePanel();
-    const el = t.el, before = el.innerText; hideCtx(); el.classList.add('typing'); el.contentEditable = 'true'; el.spellcheck = true; el.focus();
+    const el = t.el; unbend(el); const before = el.innerText; hideCtx(); el.classList.add('typing'); el.contentEditable = 'true'; el.spellcheck = true; el.focus();
     try { const r = document.createRange(); r.selectNodeContents(el); const ws = getSelection(); ws.removeAllRanges(); ws.addRange(r); } catch (e) {}
     const key = e => { if (e.key === 'Escape' || (e.key === 'Enter' && (!it || it.t === 'x') && !e.shiftKey)) { e.preventDefault(); el.blur(); } };
     const done = () => {
       el.removeEventListener('blur', done); el.removeEventListener('keydown', key);
       el.contentEditable = 'false'; el.classList.remove('typing'); const v = el.innerText.replace(/\n+$/, '');
       if (it) { if (v.trim()) it.v = v; sel = s0; drawDeco(t.paper); save(s0.pk); return; }
-      if (!v.trim() || v.trim() === before.trim()) { el.innerText = before; sel = s0; markSel(); return; }
+      if (!v.trim() || v.trim() === before.trim()) { el.innerText = before; delete el.dataset.fx; sel = s0; applyParts(t.paper); markSel(); return; }
       doRename(s0.pk, s0.part, v.trim(), { set textContent(m) { toast(m); } });
     };
     el.addEventListener('blur', done); el.addEventListener('keydown', key);
@@ -1089,7 +1172,7 @@
         ${[['left', 'Left'], ['center', 'Center'], ['right', 'Right']].map(([a, l]) => `<button type="button" class="opt${(it.al || (it.t === 'n' ? 'left' : 'center')) === a ? ' on' : ''}" data-al="${a}">${l}</button>`).join('')}</div>
       <h4>Letter spacing</h4><input type="range" id="lsR" min="-10" max="40" step="1" value="${+it.ls || 0}">
       <h4>Line spacing</h4><input type="range" id="lhR" min="70" max="220" step="5" value="${Math.round((+it.lh || (it.t === 'n' ? 1.15 : 1.1)) * 100)}">
-      ${fxHtml(it, it.t === 'n', false)}
+      ${fxHtml(it, it.t === 'n', false, it.t === 'x')}
       ${it.t === 'n' ? `<h4>Text color</h4>${swatches(['#3a3226', '#2a2233', '#7a5cc2', '#b3263a', '#2f6fb3', '#3f8f6b'], it.tc || '#3a3226', 'data-tc')}` : ''}`;
     if (it.t !== 's' && it.t !== 'p') body = `<h4>${it.t === 'c' ? 'Outline color' : it.t === 'h' ? (isLine ? 'Color' : 'Fill color') : it.t === 'n' ? 'Note color' : it.t === 'x' ? 'Text color' : 'Color'}</h4>${swatches(colorSet(it), it.c, 'data-c')}` + body;
     body += `<h4>See-through</h4><input type="range" id="opR" min="10" max="100" step="5" value="${Math.round((it.op != null ? +it.op : 1) * 100)}">
@@ -1124,6 +1207,7 @@
         const shd = e.target.closest('[data-shd]'); if (shd) { if (shd.dataset.shd === '') delete it.sh; else it.sh = +shd.dataset.shd; on('[data-shd]', shd); redraw(); }
         const lu = e.target.closest('[data-lineup]'); if (lu) { lineUp(pk, n, lu.dataset.lineup); }
       });
+      p.addEventListener('input', e => { if (fxInput(e, it)) redraw(); });
       const ev = $('#ev', p); if (ev) ev.oninput = () => { if (it.t === 'p') it.cap = ev.value; else if (ev.value.trim()) it.v = it.t === 's' ? ev.value.trim().slice(0, 8) : ev.value; redraw(); };
       if ($('#pickS', p)) $('#pickS', p).onclick = () => panel('😀 Pick a sticker', Object.keys(STICKERS).map(g => `<h4>${g}</h4><div class="grid">${STICKERS[g].map(s => `<button type="button" data-s="${s}">${s}</button>`).join('')}</div>`).join(''),
         q2 => q2.addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (b) { it.v = b.dataset.s; redraw(); editItem(pk, n); } }));

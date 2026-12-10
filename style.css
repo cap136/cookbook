@@ -308,3 +308,7 @@ span[data-part] { display: inline-block; }
 .paper[data-hide~="intro"] [data-part="intro"] { display: none !important; }
 .paper[data-hide~="toc"] [data-part="toc"] { display: none !important; }
 .fxhl .fxm { background: var(--fxhl); padding: .04em .22em; border-radius: .15em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+
+/* v4.7 curved + wavy text: words stay together, letters move one by one */
+.bw { display: inline-block; white-space: nowrap; }
+.bl { display: inline-block; transform-origin: 50% 65%; white-space: pre; }
