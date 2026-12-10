@@ -1,6 +1,7 @@
 /* Home Hub Cookbooks – reader + scrapbook editor (cap136/cookbook)
    Shared link:   ?b=BOOK_ID&t=SHARE_KEY        → read-only (with its decorations)
    Owner (you):   open from Home Hub (✨ Scrapbook) – the app key is kept on this device only.
+   v4.2: an open edit box follows what you tap – tap another item and the box switches to it (same Edit / Color / Font view, stays shrunk if shrunk); tap empty page closes it.
    v4.1: full color picker everywhere (your colors saved to the sheet, big palette, any color, color code), ~30 fonts, text style
          (bold, italic, underline, caps, align, spacing, effects), see-through / flip / shadow for everything, photo frame color,
          line-up-on-page buttons, Color + Font in the floating toolbar.
@@ -251,11 +252,11 @@
       <div class="row2"><button type="button" class="ghost" id="rs0">Put it back where it was</button><button type="button" class="ghost" id="h1">🙈 Hide on this page</button>${part === 'emoji' || part === 'label' ? `<button type="button" class="ghost" id="hA">🙈 Hide on every page</button>` : ''}</div>`, p => {
       if ($('#crop', p)) $('#crop', p).onclick = () => cropPanel(part === 'cover' ? coverTarget() : heroTarget(pk));
       if ($('#rnS', p)) $('#rnS', p).onclick = () => doRename(pk, part, $('#rnV', p).value, $('#rnSt', p));
-      if ($('#rnV', p)) { $('#rnV', p).focus(); $('#rnV', p).onkeydown = e => { if (e.key === 'Enter') $('#rnS', p).click(); }; }
+      if ($('#rnV', p)) { $('#rnV', p).onkeydown = e => { if (e.key === 'Enter') $('#rnS', p).click(); }; }
       $('#rs0', p).onclick = () => { if (look.pos) delete look.pos[part]; applyParts(paper); save(pk); closePanel(); if (sel) markSel(); };
       $('#h1', p).onclick = () => { look.hide = [...new Set((look.hide || []).concat(part))]; paper.dataset.hide = hiddenParts(pk).join(' '); save(pk); closePanel(); };
       if ($('#hA', p)) $('#hA', p).onclick = () => { th.hideAll = [...new Set((th.hideAll || []).concat(part))]; THEME = themeOf(th); save('book'); closePanel(); const at = cur; renderBook(at); };
-    });
+    }, 'part');
   }
   const rgbHex = c => { const m = c.match(/\d+/g); return m ? '#' + m.slice(0, 3).map(n => (+n).toString(16).padStart(2, '0')).join('') : '#2a2233'; };
   function paperClass(pk) { const look = (DECO[pk] && DECO[pk].look) || {}; return 'p-' + (look.paper || THEME.paper || 'cream'); }
@@ -441,6 +442,15 @@
     if (a === 'del') { arr.splice(n, 1); sel = null; closePanel(); }
     drawDeco(t.paper); save(pk);
   }
+  /* the open box switches to the newly tapped thing, keeping the same kind of view when it fits */
+  function followPanel(ns) {
+    const kind = EDITING;
+    if (ns.part) return partPanel(ns.pk, ns.part);
+    const it = DECO[ns.pk].items[ns.n]; if (!it) return;
+    if (kind === 'font' && (it.t === 'x' || it.t === 'n')) return quickFont(ns.pk, ns.n);
+    if (kind === 'color' && it.t !== 's' && it.t !== 'p') return quickColor(ns.pk, ns.n);
+    editItem(ns.pk, ns.n);
+  }
   function toast(m) { const s = root && $('.saved', root); if (!s) return; s.textContent = m; s.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => s.classList.remove('show'), 1600); }
   /* type right on the page: words, notes, and titles (titles save to the Home Hub sheet) */
   function editText() {
@@ -480,10 +490,10 @@
       e.preventDefault(); const paper = (dk || part).closest('.paper'), pk = paper.dataset.pk;
       const ns = dk ? { pk, n: +dk.dataset.n } : { pk, part: part.dataset.part };
       const wasSel = !!sel && sel.pk === ns.pk && sel.n === ns.n && sel.part === ns.part;
-      if (!wasSel) { sel = ns; markSel(); }
+      if (!wasSel) { sel = ns; markSel(); if (EDITING) followPanel(ns); }
       startDrag(e, 'mv', wasSel); return;
     }
-    if (e.target.closest('.paper') && !e.target.closest('a,button')) deselect();
+    if (e.target.closest('.paper') && !e.target.closest('a,button')) { if (EDITING) closePanel(); deselect(); }
   }, { passive: false });
   document.addEventListener('pointermove', e => {
     if (!drag) return; e.preventDefault();
@@ -566,7 +576,7 @@
     root.appendChild(t);
     t.addEventListener('click', e => { const b = e.target.closest('[data-tool]'); if (b) openTool(b.dataset.tool); });
   }
-  function closePanel() { if (CROP) { const e = CROP.T.el(); if (e) e.classList.remove('cropping'); CROP = null; flushSaves(); } const p = $('.panel'); if (p) { if (p._ro) p._ro.disconnect(); p.remove(); } panelRoom(0); }
+  function closePanel() { EDITING = null; if (CROP) { const e = CROP.T.el(); if (e) e.classList.remove('cropping'); CROP = null; flushSaves(); } const p = $('.panel'); if (p) { if (p._ro) p._ro.disconnect(); p.remove(); } panelRoom(0); }
   /* room under the page for a docked box, so you can scroll everything above it */
   const panelRoom = h => document.documentElement.style.setProperty('--panelH', Math.round(h) + 'px');
   /* where you last dragged the box (remembered on this device); null = docked at the bottom */
@@ -596,8 +606,11 @@
     bar.addEventListener('pointerup', end); bar.addEventListener('pointercancel', end);
     bar.addEventListener('dblclick', e => { if (!e.target.closest('button')) { PPOS = null; keepPos(); placePanel(p); } });
   }
-  function panel(title, html, wire) {
-    closePanel(); title = String(title).replace(/^(?:\p{Extended_Pictographic}|\u270E|\uFE0F|\u200D|\s)+/u, '');
+  /* what the open box is editing: 'item' | 'color' | 'font' | 'part' (null for tool boxes like Shapes) */
+  let EDITING = null;
+  function panel(title, html, wire, kind) {
+    const wasMin = !!($('.panel') && $('.panel').classList.contains('min')) && !!kind && !!EDITING;
+    closePanel(); EDITING = kind || null; title = String(title).replace(/^(?:\p{Extended_Pictographic}|\u270E|\uFE0F|\u200D|\s)+/u, '');
     const p = document.createElement('div'); p.className = 'panel';
     p.innerHTML = `<h3 title="Drag to move · double-tap to dock"><span class="pgrip" aria-hidden="true">⠿</span><span class="pt">${title}</span><span class="pbtns"><button type="button" class="x pmin" data-min="1" aria-label="Shrink">▁</button><button type="button" class="x" data-x="1" aria-label="Close">✕</button></span></h3><div class="pbody">${html}</div>`;
     document.body.appendChild(p);
@@ -609,6 +622,7 @@
     if (window.ResizeObserver) { p._ro = new ResizeObserver(() => { if (!PPOS) panelRoom(p.offsetHeight); }); p._ro.observe(p); }
     placePanel(p);
     if (wire) wire(p);
+    if (wasMin) { p.classList.add('min'); const mb = $('[data-min]', p); if (mb) { mb.textContent = '▢'; mb.setAttribute('aria-label', 'Open'); } placePanel(p); }
     return p;
   }
   /* ---------- color picker (v4.1): your colors (saved to the sheet), the usual row, a big palette, any color, color code ----------
@@ -812,7 +826,7 @@
       $('#back', p).onclick = () => { const arr = DECO[pk].items; arr.unshift(arr.splice(n, 1)[0]); n = 0; redraw(); };
       $('#front', p).onclick = () => { const arr = DECO[pk].items; arr.push(arr.splice(n, 1)[0]); n = arr.length - 1; redraw(); };
       $('#del', p).onclick = () => removeItem(pk, n);
-    });
+    }, 'item');
   }
   const colorSet = it => it.t === 'n' ? NOTE_COLORS : it.t === 'c' ? ['#ffffff'].concat(COLORS) : it.t === 'h' ? SHAPE_COLORS : COLORS.concat(['#ffffff']);
   /* line an item up with the page edges or middle */
@@ -831,13 +845,13 @@
       p.addEventListener('click', e => { const c = e.target.closest('[data-c]'), sc = e.target.closest('[data-sc]');
         if (c && c.getAttribute('data-c')) { it.c = c.getAttribute('data-c'); drawDeco(paper); select(pk, n); save(pk); }
         if (sc && sc.getAttribute('data-sc')) { it.sc = sc.getAttribute('data-sc'); if (!+it.sw) it.sw = 2; drawDeco(paper); select(pk, n); save(pk); } });
-    });
+    }, 'color');
   }
   function quickFont(pk, n) {
     const it = DECO[pk].items[n], paper = root.querySelector(`.paper[data-pk="${CSS.escape(pk)}"]`);
     panel('Font', `<div class="fontList tall">${FONTS.map(([f, l]) => `<button type="button" class="${(it.f || 'Caveat') === f ? 'on' : ''}" data-font="${f}" style="font-family:'${f}'">${l}</button>`).join('')}</div>`, p => {
       p.addEventListener('click', e => { const b = e.target.closest('[data-font]'); if (!b) return; it.f = b.dataset.font; p.querySelectorAll('[data-font]').forEach(x => x.classList.toggle('on', x === b)); drawDeco(paper); select(pk, n); save(pk); });
-    });
+    }, 'font');
   }
   function removeItem(pk, n) {
     const paper = root.querySelector(`.paper[data-pk="${CSS.escape(pk)}"]`);
