@@ -1,6 +1,9 @@
 /* Home Hub Cookbooks – reader + scrapbook editor (cap136/cookbook)
    Shared link:   ?b=BOOK_ID&t=SHARE_KEY        → read-only (with its decorations)
    Owner (you):   open from Home Hub (✨ Scrapbook) – the app key is kept on this device only.
+   v4.1: full color picker everywhere (your colors saved to the sheet, big palette, any color, color code), ~30 fonts, text style
+         (bold, italic, underline, caps, align, spacing, effects), see-through / flip / shadow for everything, photo frame color,
+         line-up-on-page buttons, Color + Font in the floating toolbar.
    v4: Canva-style editor – tap anything (even titles and the cover photo) to select it, drag to move, corner dots resize, the bottom handle turns,
        side dots stretch shapes/tape; pink guides snap to the page middle; a small toolbar floats over what you picked (Edit, Type, Crop, Copy,
        Forward, Back, Delete); Shapes; Text presets you type right on the page; Undo/Redo (also Ctrl/⌘+Z, Ctrl/⌘+Shift+Z); icon toolbar (no emojis).
@@ -85,7 +88,7 @@
   const OUT_W = [0, 1.5, 3, 6], LINE_W = [1.5, 3, 6, 10];
   const SHAPE_COLORS = ['#c9b6f2', '#f7a8c3', '#ffd36e', '#9fd8b5', '#9cc8f2', '#ffb38a', '#f28b82', '#ffffff', '#e6e6e6', '#d4b483', '#7a5cc2', '#2a2233'];
   function shapeSvg(it) {
-    const K = SHAPE_KINDS[it.k] || SHAPE_KINDS.rect, c = esc(it.c || '#c9b6f2'), op = it.op != null ? +it.op : 1;
+    const K = SHAPE_KINDS[it.k] || SHAPE_KINDS.rect, c = esc(it.c || '#c9b6f2'), op = 1;
     if (K.line) return `<svg viewBox="0 0 100 100" preserveAspectRatio="none" style="opacity:${op}"><line x1="0" y1="50" x2="100" y2="50" stroke="${c}" stroke-width="${LINE_W[it.sw != null ? +it.sw : 1] || 3}" stroke-linecap="round"${K.dash ? ' stroke-dasharray="6 6"' : ''} vector-effect="non-scaling-stroke"/></svg>`;
     const sw = OUT_W[+it.sw || 0] || 0;
     return `<svg viewBox="0 0 100 100" preserveAspectRatio="none" style="opacity:${op}"><g fill="${it.nf ? 'none' : c}" stroke="${sw ? esc(it.sc || '#2a2233') : 'none'}" stroke-width="${sw}" stroke-linejoin="round">${K.d.replace(/\/>/g, ' vector-effect="non-scaling-stroke"/>')}</g></svg>`;
@@ -114,7 +117,11 @@
 
   /* ---------- themes ---------- */
   const FONTS = [['Lora', 'Lora (book)'], ['Playfair Display', 'Playfair (fancy)'], ['Nunito', 'Nunito (clean)'], ['Fredoka', 'Fredoka (round)'], ['Kalam', 'Kalam (handwritten)'],
-    ['Caveat', 'Caveat (script)'], ['Patrick Hand', 'Patrick Hand'], ['Amatic SC', 'Amatic (farmhouse)'], ['Special Elite', 'Typewriter'], ['Baloo 2', 'Baloo (fun)'], ['Permanent Marker', 'Marker']];
+    ['Caveat', 'Caveat (script)'], ['Patrick Hand', 'Patrick Hand'], ['Amatic SC', 'Amatic (farmhouse)'], ['Special Elite', 'Typewriter'], ['Baloo 2', 'Baloo (fun)'], ['Permanent Marker', 'Marker'],
+    ['Pacifico', 'Pacifico'], ['Dancing Script', 'Dancing Script'], ['Satisfy', 'Satisfy'], ['Great Vibes', 'Great Vibes'], ['Lobster', 'Lobster'], ['Indie Flower', 'Indie Flower'],
+    ['Shadows Into Light', 'Shadows Into Light'], ['Gloria Hallelujah', 'Gloria'], ['Montserrat', 'Montserrat'], ['Poppins', 'Poppins'], ['Quicksand', 'Quicksand'], ['Comfortaa', 'Comfortaa'],
+    ['Josefin Sans', 'Josefin Sans'], ['Raleway', 'Raleway'], ['Merriweather', 'Merriweather'], ['DM Serif Display', 'DM Serif'], ['Abril Fatface', 'Abril Fatface'], ['Bebas Neue', 'Bebas Neue'],
+    ['Oswald', 'Oswald'], ['Courier Prime', 'Courier']];
   const PAPERS = [['cream', 'Cream'], ['white', 'White'], ['kraft', 'Kraft'], ['lined', 'Lined'], ['grid', 'Grid'], ['dots', 'Dots'], ['linen', 'Linen'], ['card', 'Recipe card'], ['floral', 'Floral'], ['gingham', 'Gingham'], ['chalk', 'Chalkboard']];
   const THEMES = {
     classic: { name: 'Classic', paper: 'cream', font: 'Lora', head: 'Playfair Display', accent: '#7a5cc2', bg: '#2b2140', ink: '#2a2233', e: '📖' },
@@ -281,15 +288,31 @@
   function go(n) { const P = $('.bkPages', root); P.scrollTo({ left: Math.max(0, Math.min(PAGES.length - 1, n)) * P.clientWidth, behavior: editing ? 'auto' : 'smooth' }); deselect(); }
 
   /* ---------- decorations ---------- */
+  /* text look (v4.1): it.it italic, it.u underline, it.up caps, it.al align, it.ls letter spacing, it.lh line spacing, it.ef effect + it.ec effect color, it.tc note text color */
+  function textLook(it) {
+    const L = []; const ec = esc(it.ec || (it.ef === 'glow' ? '#ffffff' : it.ef === 'highlight' ? '#fff27a' : '#ffffff'));
+    if (it.it) L.push('font-style:italic'); if (it.u) L.push('text-decoration:underline'); if (it.up) L.push('text-transform:uppercase');
+    if (it.al) L.push('text-align:' + esc(it.al)); if (it.ls != null && +it.ls) L.push(`letter-spacing:${+it.ls / 100}em`); if (it.lh) L.push(`line-height:${+it.lh}`);
+    if (it.tc) L.push('color:' + esc(it.tc));
+    if (it.ef === 'shadow') L.push(`text-shadow:.06em .06em 0 ${ec}`);
+    if (it.ef === 'lift') L.push('text-shadow:0 .08em .18em rgba(0,0,0,.35)');
+    if (it.ef === 'glow') L.push(`text-shadow:0 0 .15em ${ec},0 0 .3em ${ec}`);
+    if (it.ef === 'outline') L.push(`-webkit-text-stroke:.05em ${ec};paint-order:stroke fill`);
+    if (it.ef === 'highlight') L.push(`background:${ec};padding:.05em .25em;border-radius:.15em;-webkit-box-decoration-break:clone;box-decoration-break:clone`);
+    return L.join(';') + (L.length ? ';' : '');
+  }
   function itemHtml(it) {
-    const v = esc(it.v), st = `--x:${+it.x || 0};--y:${+it.y || 0};--w:${+it.w || 20};--r:${+it.r || 0};${it.c ? `--c:${esc(it.c)};` : ''}${it.f && it.t === 'x' ? `--f:'${esc(it.f)}';` : ''}`;
-    if (it.t === 's') return `<div class="dk s" style="${st}">${v}</div>`;
-    if (it.t === 't') return `<div class="dk t" style="${st}--h:${it.h != null ? +it.h : .2};"><div class="tb tp-${esc(it.p || 'plain')}"></div></div>`;
-    if (it.t === 'p') return `<div class="dk p" style="${st}"><div class="fr f-${esc(it.f || 'polaroid')}" style="position:relative">${cropImg(it.v, it.crop, '', '', 'square', true)}${it.f === 'polaroid' || !it.f ? `<div class="cap">${esc(it.cap || '')}</div>` : ''}</div></div>`;
-    if (it.t === 'c') return `<div class="dk c" style="${st}">${cutHtml(it)}</div>`;
-    if (it.t === 'h') return `<div class="dk h${(SHAPE_KINDS[it.k] || {}).line ? ' line' : ''}" style="${st}--h:${it.h != null ? +it.h : 1};">${shapeSvg(it)}</div>`;
-    if (it.t === 'n') return `<div class="dk n" style="${st}">${v}</div>`;
-    if (it.t === 'x') return `<div class="dk x${it.nw ? ' nw' : ''}${it.b ? ' bold' : ''}" style="${st}">${v}</div>`;
+    const v = esc(it.v), st = `--x:${+it.x || 0};--y:${+it.y || 0};--w:${+it.w || 20};--r:${+it.r || 0};${it.c ? `--c:${esc(it.c)};` : ''}${it.f && (it.t === 'x' || it.t === 'n') ? `--f:'${esc(it.f)}';` : ''}`
+      + `${it.op != null && +it.op < 1 ? `opacity:${+it.op};` : ''}${it.fl ? '--fl:-1;' : ''}${it.fc ? `--fc:${esc(it.fc)};` : ''}${it.sh === 1 ? 'filter:drop-shadow(0 3px 5px rgba(0,0,0,.25));' : it.sh === 2 ? 'filter:drop-shadow(0 8px 14px rgba(0,0,0,.45));' : ''}`
+      + (it.t === 'x' || it.t === 'n' ? textLook(it) : '');
+    const xc = it.sh === 0 ? ' nosh' : '';
+    if (it.t === 's') return `<div class="dk s${xc}" style="${st}">${v}</div>`;
+    if (it.t === 't') return `<div class="dk t${xc}" style="${st}--h:${it.h != null ? +it.h : .2};"><div class="tb tp-${esc(it.p || 'plain')}"></div></div>`;
+    if (it.t === 'p') return `<div class="dk p${xc}" style="${st}"><div class="fr f-${esc(it.f || 'polaroid')}" style="position:relative">${cropImg(it.v, it.crop, '', '', 'square', true)}${it.f === 'polaroid' || !it.f ? `<div class="cap">${esc(it.cap || '')}</div>` : ''}</div></div>`;
+    if (it.t === 'c') return `<div class="dk c${xc}" style="${st}">${cutHtml(it)}</div>`;
+    if (it.t === 'h') return `<div class="dk h${(SHAPE_KINDS[it.k] || {}).line ? ' line' : ''}${xc}" style="${st}--h:${it.h != null ? +it.h : 1};">${shapeSvg(it)}</div>`;
+    if (it.t === 'n') return `<div class="dk n${xc}${it.b ? ' bold' : ''}" style="${st}">${v}</div>`;
+    if (it.t === 'x') return `<div class="dk x${it.nw ? ' nw' : ''}${it.b ? ' bold' : ''}${xc}" style="${st}">${v}</div>`;
     return '';
   }
   function drawDeco(paper) {
@@ -378,12 +401,13 @@
       B.push(['hide', 'Hide', 'hide'], ['more', 'More', 'more']);
     } else {
       const it = selItem(); B.push(['edit', 'Edit', 'edit']);
-      if (it.t === 'x' || it.t === 'n') B.push(['text', 'Type', 'type']);
+      if (it.t !== 's' && it.t !== 'p') B.push(['color', 'Color', 'swatch:' + (it.c || '#c9b6f2')]);
+      if (it.t === 'x' || it.t === 'n') B.push(['font', 'Font', 'type'], ['text', 'Type', 'edit']);
       if (it.t === 'p') B.push(['crop', 'Crop', 'crop']);
       B.push(['dup', 'Copy', 'dup'], ['fwd', 'Forward', 'fwd'], ['back', 'Back', 'back'], ['del', 'Delete', 'trash']);
     }
     const c = document.createElement('div'); c.className = 'ctx';
-    c.innerHTML = B.map(([a, l, i]) => `<button type="button" data-ca="${a}" title="${l}">${icon(i)}<span>${l}</span></button>`).join('');
+    c.innerHTML = B.map(([a, l, i]) => `<button type="button" data-ca="${a}" title="${l}">${i.startsWith('swatch:') ? `<i class="ctxSw" style="background:${esc(i.slice(7))}"></i>` : icon(i)}<span>${l}</span></button>`).join('');
     root.appendChild(c); c.addEventListener('click', e => { const b = e.target.closest('[data-ca]'); if (b) ctxAction(b.dataset.ca); });
     placeCtx();
   }
@@ -407,6 +431,8 @@
     }
     const arr = DECO[pk].items, n = sel.n, it = arr[n];
     if (a === 'edit') return editItem(pk, n);
+    if (a === 'color') return quickColor(pk, n);
+    if (a === 'font') return quickFont(pk, n);
     if (a === 'text') return editText();
     if (a === 'crop') return cropPanel(decoTarget(pk, n));
     if (a === 'dup') { const cp = JSON.parse(JSON.stringify(it)); cp.x = (+cp.x || 0) + 3; cp.y = (+cp.y || 0) + 3; arr.push(cp); sel.n = arr.length - 1; }
@@ -585,7 +611,40 @@
     if (wire) wire(p);
     return p;
   }
-  const swatches = (cols, on, attr) => `<div class="opts">${cols.map(c => `<button type="button" class="sw${c === on ? ' on' : ''}" style="background:${c}" ${attr}="${c}" aria-label="${c}"></button>`).join('')}</div>`;
+  /* ---------- color picker (v4.1): your colors (saved to the sheet), the usual row, a big palette, any color, color code ----------
+     A pick "clicks" a hidden button carrying the same data-attribute, so every place that listens for swatch taps gets any color. */
+  const PALETTE = ['#000000', '#545454', '#737373', '#a6a6a6', '#d9d9d9', '#ffffff', '#ff3131', '#ff5757', '#ff66c4', '#cb6ce6', '#8c52ff', '#5e17eb',
+    '#0097b2', '#0cc0df', '#5ce1e6', '#38b6ff', '#5271ff', '#004aad', '#00bf63', '#7ed957', '#c1ff72', '#ffde59', '#ffbd59', '#ff914d',
+    '#ffd6e0', '#ffe5cc', '#fff4bf', '#dff5e3', '#d9ecff', '#e9dcff', '#8b5e3c', '#c69c6d', '#e8d5b7', '#6b8e23', '#2f4f4f', '#7a5cc2'];
+  const isHex = v => /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(v || '');
+  const fullHex = v => v.length === 4 ? '#' + v.slice(1).split('').map(x => x + x).join('') : v.toLowerCase();
+  const myColors = () => (((DECO.colors || {}).look || {}).list || []).filter(isHex);
+  function keepColor(v) {
+    if (!isHex(v)) return; v = fullHex(v); const d = pageData('colors'); d.look.list = [v].concat((d.look.list || []).filter(x => x !== v)).slice(0, 18);
+    noHist = true; save('colors'); noHist = false; SNAP.colors = snapOf('colors');
+    document.querySelectorAll('.cpk').forEach(c => { const m = $('.cpkMine', c); if (m) m.innerHTML = myColors().map(x => `<button type="button" class="sw" style="background:${x}" ${c.dataset.attr}="${x}" title="${x}"></button>`).join(''); const l = $('.cpkL', c); if (l) l.hidden = !myColors().length; });
+  }
+  function swatches(cols, on, attr, opt) {
+    const o = String(on || '').toLowerCase(), live = !(opt && opt.live === false);
+    const btn = c => `<button type="button" class="sw${c.toLowerCase() === o ? ' on' : ''}" style="background:${c}" ${attr}="${c}" aria-label="${c}" title="${c}"></button>`;
+    const mine = myColors();
+    return `<div class="cpk" data-attr="${attr}" data-live="${live ? 1 : 0}">
+      <div class="cpkL small"${mine.length ? '' : ' hidden'}>Your colors</div><div class="opts cpkMine">${mine.map(btn).join('')}</div>
+      <div class="opts">${cols.map(btn).join('')}<label class="sw rainbow" title="Any color" aria-label="Any color"><input type="color" value="${isHex(o) ? fullHex(o) : '#7a5cc2'}"></label><button type="button" class="sw more" data-more="1" title="More colors" aria-label="More colors">+</button></div>
+      <div class="cpkMore" hidden><div class="pal">${PALETTE.map(btn).join('')}</div><div class="row2" style="margin-top:8px;align-items:center"><input type="text" class="hex" placeholder="#7a5cc2" maxlength="7" value="${isHex(o) ? o : ''}" style="width:120px"><span class="small">Color code</span></div></div>
+      <button type="button" class="cust" ${attr}="" hidden></button></div>`;
+  }
+  function pickColor(cpk, v) { if (!isHex(v)) return; v = fullHex(v); const b = $('.cust', cpk); b.setAttribute(cpk.dataset.attr, v); b.click(); cpk.querySelectorAll('.sw').forEach(x => x.classList.toggle('on', (x.getAttribute(cpk.dataset.attr) || '').toLowerCase() === v)); }
+  document.addEventListener('click', e => {
+    const m = e.target.closest('.cpk [data-more]'); if (m) { const box = $('.cpkMore', m.closest('.cpk')); box.hidden = !box.hidden; m.classList.toggle('on', !box.hidden); return; }
+    const pb = e.target.closest('.cpkMore .sw, .cpkMine .sw'); if (pb) { const c = pb.closest('.cpk'); keepColor(pb.getAttribute(c.dataset.attr)); }
+  });
+  document.addEventListener('input', e => {
+    const c = e.target.closest && e.target.closest('.cpk'); if (!c) return;
+    if (e.target.type === 'color' && c.dataset.live === '1') pickColor(c, e.target.value);
+    if (e.target.classList.contains('hex')) { let v = e.target.value.trim(); if (v && v[0] !== '#') v = '#' + v; if (isHex(v) && v.length === 7) { pickColor(c, v); keepColor(v); } }
+  });
+  document.addEventListener('change', e => { const c = e.target.closest && e.target.closest('.cpk'); if (c && e.target.type === 'color') { if (c.dataset.live !== '1') pickColor(c, e.target.value); keepColor(e.target.value); } });
   function openTool(k) {
     deselect();
     if (k === 'library') return openLibrary();
@@ -599,7 +658,7 @@
         }); }); }
     if (k === 'sticker') return panel('😀 Stickers', Object.keys(STICKERS).map(g => `<h4>${g}</h4><div class="grid">${STICKERS[g].map(s => `<button type="button" data-s="${s}">${s}</button>`).join('')}</div>`).join('') +
       `<h4>Any emoji</h4><div class="row2"><input type="text" id="anyE" placeholder="Type or paste an emoji" style="flex:1"><button type="button" class="pri" id="anyB">Add</button></div>
-      <h4>From a photo</h4><div class="row2" style="margin-top:0"><button type="button" class="pri" id="cutLib">🧁 Cut out a photo (from my library)</button></div><p class="small">Pick a picture, trace around the part you want, and it becomes a die-cut sticker. Already have the photo on this page? Tap it → ✎ → 🧁 Make it a cut-out sticker.</p>`,
+      <h4>From a photo</h4><div class="row2" style="margin-top:0"><button type="button" class="pri" id="cutLib">Cut out a photo (from my library)</button></div><p class="small">Pick a picture, trace around the part you want, and it becomes a die-cut sticker. Already have the photo on this page? Tap it → Edit → Make it a cut-out sticker.</p>`,
       p => { $('#cutLib', p).onclick = () => { CUTPICK = true; openLibrary(); }; p.addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (b) addItem({ t: 's', v: b.dataset.s, w: 14 }); }); $('#anyB', p).onclick = () => { const v = $('#anyE', p).value.trim(); if (v) addItem({ t: 's', v: v.slice(0, 8), w: 14 }); }; });
     if (k === 'tape') { let pat = 'stripes', col = COLORS[0];
       return panel('🎀 Washi tape', `<h4>Pattern</h4><div class="opts">${TAPE.map(([v, l]) => `<button type="button" class="opt${v === pat ? ' on' : ''}" data-p="${v}">${l}</button>`).join('')}</div><h4>Color</h4>${swatches(COLORS, col, 'data-c')}
@@ -612,7 +671,7 @@
       return panel('📷 Photo', `<h4>Frame</h4><div class="opts">${[['polaroid', 'Polaroid'], ['tape', 'Taped'], ['plain', 'Plain'], ['round', 'Circle']].map(([v, l]) => `<button type="button" class="opt${v === fr ? ' on' : ''}" data-f="${v}">${l}</button>`).join('')}</div>
         <h4>Caption (polaroid)</h4><input type="text" id="cap" placeholder="First time we made it – 2026">
         <h4>Pick a photo</h4><input type="file" id="file" accept="image/*"><h4>…or paste a photo link</h4><input type="url" id="url" placeholder="https://…">
-        <div class="row2"><button type="button" class="pri" id="addP">Add photo</button><button type="button" class="ghost" id="fromLib">🖼️ From my library</button><span id="pst" class="small"></span></div>`, p => {
+        <div class="row2"><button type="button" class="pri" id="addP">Add photo</button><button type="button" class="ghost" id="fromLib">From my library</button><span id="pst" class="small"></span></div>`, p => {
         $('#fromLib', p).onclick = openLibrary;
         p.addEventListener('click', e => { const a = e.target.closest('[data-f]'); if (a) { fr = a.dataset.f; p.querySelectorAll('[data-f]').forEach(x => x.classList.toggle('on', x === a)); } });
         $('#addP', p).onclick = async () => {
@@ -659,8 +718,8 @@
         <h4>Paper for every page</h4><div class="opts">${PAPERS.map(([v, l]) => `<button type="button" class="opt${THEME.paper === v ? ' on' : ''}" data-tpaper="${v}">${l}</button>`).join('')}</div>
         <h4>Titles</h4><select id="thH">${FONTS.map(([f, l]) => `<option value="${f}"${THEME.head === f ? ' selected' : ''}>${l}</option>`).join('')}</select>
         <h4>Text</h4><select id="thF">${FONTS.map(([f, l]) => `<option value="${f}"${THEME.font === f ? ' selected' : ''}>${l}</option>`).join('')}</select>
-        <h4>Accent color</h4>${swatches(['#7a5cc2', '#8f73d1', '#e8457f', '#b3263a', '#b03a2e', '#e07a2f', '#c99a1e', '#56704f', '#3f8f6b', '#2f6fb3', '#2a2233'], THEME.accent, 'data-acc')}
-        <h4>Background behind the book</h4>${swatches(['#2b2140', '#b7a2e8', '#3d4a3e', '#1f3d2b', '#5a4636', '#ffcf3f', '#a7d3b5', '#1d2421', '#f3d6e0', '#cfe3f7', '#ffffff'], THEME.bg, 'data-bg')}`, p => {
+        <h4>Accent color</h4>${swatches(['#7a5cc2', '#8f73d1', '#e8457f', '#b3263a', '#b03a2e', '#e07a2f', '#c99a1e', '#56704f', '#3f8f6b', '#2f6fb3', '#2a2233'], THEME.accent, 'data-acc', { live: false })}
+        <h4>Background behind the book</h4>${swatches(['#2b2140', '#b7a2e8', '#3d4a3e', '#1f3d2b', '#5a4636', '#ffcf3f', '#a7d3b5', '#1d2421', '#f3d6e0', '#cfe3f7', '#ffffff'], THEME.bg, 'data-bg', { live: false })}`, p => {
         const setT = patch => { Object.assign(th, patch); THEME = themeOf(th); save('book'); const at = cur; editing = true; renderBook(at); openTool('theme'); };
         p.addEventListener('click', e => {
           const a = e.target.closest('[data-th]'), pa = e.target.closest('[data-tpaper]'), ac = e.target.closest('[data-acc]'), bg = e.target.closest('[data-bg]');
@@ -681,23 +740,34 @@
     const NAMES = { s: 'Sticker', t: 'Tape', p: 'Photo', n: 'Note', x: 'Words', c: 'Cut-out sticker', h: 'Shape' }, isLine = it.t === 'h' && (SHAPE_KINDS[it.k] || {}).line;
     let body = '';
     if (it.t === 's') body += `<h4>Sticker</h4><div class="row2" style="margin-top:0"><input type="text" id="ev" value="${esc(it.v)}" style="flex:1"><button type="button" class="ghost" id="pickS">Pick another</button></div>`;
-    if (it.t === 'n' || it.t === 'x') body += `<h4>${it.t === 'n' ? 'Note' : 'Words'}</h4><textarea id="ev">${esc(it.v)}</textarea>`;
+    if (it.t === 'n' || it.t === 'x') body += `<h4>${it.t === 'n' ? 'Note' : 'Words'}</h4><textarea id="ev">${esc(it.v)}</textarea><p class="small">Or tap the words on the page to type there.</p>`;
     if (it.t === 'p') body += `<h4>Frame</h4><div class="opts">${[['polaroid', 'Polaroid'], ['tape', 'Taped'], ['plain', 'Plain'], ['round', 'Circle']].map(([v, l]) => `<button type="button" class="opt${(it.f || 'polaroid') === v ? ' on' : ''}" data-fr="${v}">${l}</button>`).join('')}</div>
       <h4>Caption (polaroid)</h4><input type="text" id="ev" value="${esc(it.cap || '')}" placeholder="Caption">
-      <div class="row2"><button type="button" class="ghost" id="crop">✂️ Crop &amp; zoom</button><button type="button" class="ghost" id="toCut">🧁 Make it a cut-out sticker</button></div>`;
+      <h4>Frame color</h4>${swatches(['#ffffff', '#fdf6e3', '#f3e6d0', '#ffd6e0', '#e9dcff', '#d9ecff', '#dff5e3', '#2a2233'], it.fc || '#ffffff', 'data-fc')}
+      <div class="row2"><button type="button" class="ghost" id="crop">Crop &amp; zoom</button><button type="button" class="ghost" id="toCut">Make it a cut-out sticker</button></div>`;
     if (it.t === 'c') body += `<h4>Outline</h4><div class="opts">${OUTLINES.map(([v, l]) => `<button type="button" class="opt${(it.o == null ? 2 : +it.o) === v ? ' on' : ''}" data-ol="${v}">${l}</button>`).join('')}</div>
-      <div class="row2"><button type="button" class="ghost" id="reCut">✂️ Trace again</button>${it.was ? '<button type="button" class="ghost" id="unCut">📷 Back to the photo</button>' : ''}</div>`;
+      <div class="row2"><button type="button" class="ghost" id="reCut">Trace again</button>${it.was ? '<button type="button" class="ghost" id="unCut">Back to the photo</button>' : ''}</div>`;
     if (it.t === 'h') body += `<h4>Shape</h4><div class="shapeGrid sm">${Object.keys(SHAPE_KINDS).map(k => `<button type="button" class="${(it.k || 'rect') === k ? 'on' : ''}" data-shape="${k}" title="${SHAPE_KINDS[k].n}" aria-label="${SHAPE_KINDS[k].n}">${shapePreview(k)}</button>`).join('')}</div>
       <h4>${isLine ? 'Thickness' : 'Outline'}</h4><div class="opts">${(isLine ? [[0, 'Fine'], [1, 'Thin'], [2, 'Medium'], [3, 'Thick']] : [[0, 'None'], [1, 'Thin'], [2, 'Medium'], [3, 'Thick']]).map(([v, l]) => `<button type="button" class="opt${(it.sw != null ? +it.sw : (isLine ? 1 : 0)) === v ? ' on' : ''}" data-sw="${v}">${l}</button>`).join('')}</div>
-      ${isLine ? '' : `<h4>Outline color</h4>${swatches(COLORS.concat(['#ffffff']), it.sc, 'data-sc')}<div class="row2" style="margin-top:6px"><button type="button" class="ghost" id="noFill">${it.nf ? 'Fill it in' : 'Outline only (no fill)'}</button></div>`}
-      <h4>See-through</h4><input type="range" id="opR" min="10" max="100" step="5" value="${Math.round((it.op != null ? +it.op : 1) * 100)}">`;
+      ${isLine ? '' : `<h4>Outline color</h4>${swatches(COLORS.concat(['#ffffff']), it.sc, 'data-sc')}<div class="row2" style="margin-top:6px"><button type="button" class="ghost" id="noFill">${it.nf ? 'Fill it in' : 'Outline only (no fill)'}</button></div>`}`;
     if (it.t === 't') body += `<h4>Pattern</h4><div class="opts">${TAPE.map(([v, l]) => `<button type="button" class="opt${(it.p || 'plain') === v ? ' on' : ''}" data-p="${v}">${l}</button>`).join('')}</div>`;
-    if (it.t === 'x') body += `<h4>Lettering</h4><div class="opts">${FONTS.map(([f, l]) => `<button type="button" class="opt${(it.f || 'Caveat') === f ? ' on' : ''}" data-font="${f}" style="font-family:'${f}'">${l}</button>`).join('')}</div>`;
-    if (it.t !== 's' && it.t !== 'p') body += `<h4>${it.t === 'c' ? 'Outline color' : it.t === 'h' ? (isLine ? 'Color' : 'Fill color') : 'Color'}</h4>${swatches(it.t === 'n' ? NOTE_COLORS : it.t === 'c' ? ['#ffffff'].concat(COLORS) : it.t === 'h' ? SHAPE_COLORS : COLORS.concat(['#ffffff']), it.c, 'data-c')}<label class="cpick">Any color <input type="color" id="cc" value="${esc(/^#[0-9a-f]{6}$/i.test(it.c || '') ? it.c : '#c9b6f2')}"></label>`;
-    body += `<h4>Size</h4><input type="range" id="szR" min="4" max="120" step="1" value="${Math.round(+it.w || 20)}">
+    if (it.t === 'x' || it.t === 'n') body += `<h4>Font</h4><div class="fontList">${FONTS.map(([f, l]) => `<button type="button" class="${(it.f || 'Caveat') === f ? 'on' : ''}" data-font="${f}" style="font-family:'${f}'">${l}</button>`).join('')}</div>
+      <h4>Style</h4><div class="opts tstyle">${[['b', '<b>B</b>', 'Bold'], ['it', '<i>I</i>', 'Italic'], ['u', '<u>U</u>', 'Underline'], ['up', 'AA', 'All caps']].map(([k, l, t]) => `<button type="button" class="opt${it[k] ? ' on' : ''}" data-tog="${k}" title="${t}" aria-label="${t}">${l}</button>`).join('')}
+        ${[['left', 'Left'], ['center', 'Center'], ['right', 'Right']].map(([a, l]) => `<button type="button" class="opt${(it.al || (it.t === 'n' ? 'left' : 'center')) === a ? ' on' : ''}" data-al="${a}">${l}</button>`).join('')}</div>
+      <h4>Letter spacing</h4><input type="range" id="lsR" min="-10" max="40" step="1" value="${+it.ls || 0}">
+      <h4>Line spacing</h4><input type="range" id="lhR" min="70" max="220" step="5" value="${Math.round((+it.lh || (it.t === 'n' ? 1.15 : 1.1)) * 100)}">
+      <h4>Effect</h4><div class="opts">${[['', 'None'], ['shadow', 'Shadow'], ['lift', 'Lift'], ['outline', 'Outline'], ['highlight', 'Highlight'], ['glow', 'Glow']].map(([v, l]) => `<button type="button" class="opt${(it.ef || '') === v ? ' on' : ''}" data-ef="${v}">${l}</button>`).join('')}</div>
+      ${it.ef && it.ef !== 'lift' ? `<h4>Effect color</h4>${swatches(['#ffffff', '#2a2233', '#fff27a', '#ffd6e0', '#c9b6f2', '#9cc8f2', '#9fd8b5', '#ff914d'], it.ec, 'data-ec')}` : ''}
+      ${it.t === 'n' ? `<h4>Text color</h4>${swatches(['#3a3226', '#2a2233', '#7a5cc2', '#b3263a', '#2f6fb3', '#3f8f6b'], it.tc || '#3a3226', 'data-tc')}` : ''}`;
+    if (it.t !== 's' && it.t !== 'p') body = `<h4>${it.t === 'c' ? 'Outline color' : it.t === 'h' ? (isLine ? 'Color' : 'Fill color') : it.t === 'n' ? 'Note color' : it.t === 'x' ? 'Text color' : 'Color'}</h4>${swatches(colorSet(it), it.c, 'data-c')}` + body;
+    body += `<h4>See-through</h4><input type="range" id="opR" min="10" max="100" step="5" value="${Math.round((it.op != null ? +it.op : 1) * 100)}">
+      <div class="opts" style="margin-top:10px">${it.t !== 'x' && it.t !== 'n' ? `<button type="button" class="opt${it.fl ? ' on' : ''}" id="flip">Flip</button>` : ''}
+        ${[[undefined, 'Usual shadow'], [0, 'No shadow'], [1, 'Soft shadow'], [2, 'Strong shadow']].map(([v, l]) => `<button type="button" class="opt${it.sh === v ? ' on' : ''}" data-shd="${v == null ? '' : v}">${l}</button>`).join('')}</div>
+      <h4>Line up on the page</h4><div class="opts">${[['l', 'Left'], ['c', 'Center'], ['r', 'Right'], ['t', 'Top'], ['m', 'Middle'], ['b', 'Bottom']].map(([k, l]) => `<button type="button" class="opt" data-lineup="${k}">${l}</button>`).join('')}</div>
+      <h4>${it.t === 'x' || it.t === 'n' ? 'Text size' : 'Size'}</h4><input type="range" id="szR" min="4" max="120" step="1" value="${Math.round(+it.w || 20)}">
       ${it.t === 't' ? `<h4>Thickness</h4><input type="range" id="thR" min="6" max="70" step="1" value="${Math.round((it.h != null ? +it.h : .2) * 100)}">` : ''}
       <h4>Turn</h4><div class="row2" style="margin-top:0"><input type="range" id="roR" min="-180" max="180" step="1" value="${Math.round(+it.r || 0)}" style="flex:1"><button type="button" class="ghost" id="ro0">Straight</button></div>
-      <div class="row2"><button type="button" class="pri" id="sv">Done</button><button type="button" class="ghost" id="dup">⧉ Copy</button><button type="button" class="ghost" id="back">⬇ To back</button><button type="button" class="ghost" id="front">⬆ To front</button><button type="button" class="ghost dangerB" id="del">🗑️ Delete</button></div>`;
+      <div class="row2"><button type="button" class="pri" id="sv">Done</button><button type="button" class="ghost" id="dup">Copy</button><button type="button" class="ghost" id="back">To back</button><button type="button" class="ghost" id="front">To front</button><button type="button" class="ghost dangerB" id="del">Delete</button></div>`;
     const redraw = () => { drawDeco(paper); select(pk, n); save(pk); };
     panel(NAMES[it.t], body, p => {
       p.classList.add('adj');
@@ -712,13 +782,23 @@
         if (pt) { it.p = pt.dataset.p; on('[data-p]', pt); redraw(); }
         if (fr) { it.f = fr.dataset.fr; on('[data-fr]', fr); redraw(); }
         if (fo) { it.f = fo.dataset.font; on('[data-font]', fo); redraw(); }
+        const tg = e.target.closest('[data-tog]'); if (tg) { const k = tg.dataset.tog; it[k] = it[k] ? 0 : 1; if (!it[k]) delete it[k]; tg.classList.toggle('on', !!it[k]); redraw(); }
+        const al = e.target.closest('[data-al]'); if (al) { it.al = al.dataset.al; on('[data-al]', al); redraw(); }
+        const ef = e.target.closest('[data-ef]'); if (ef) { if (ef.dataset.ef) it.ef = ef.dataset.ef; else delete it.ef; redraw(); return editItem(pk, n); }
+        const ec = e.target.closest('[data-ec]'); if (ec) { it.ec = ec.dataset.ec; redraw(); }
+        const tc = e.target.closest('[data-tc]'); if (tc) { it.tc = tc.dataset.tc; redraw(); }
+        const fcB = e.target.closest('[data-fc]'); if (fcB) { it.fc = fcB.dataset.fc; redraw(); }
+        const shd = e.target.closest('[data-shd]'); if (shd) { if (shd.dataset.shd === '') delete it.sh; else it.sh = +shd.dataset.shd; on('[data-shd]', shd); redraw(); }
+        const lu = e.target.closest('[data-lineup]'); if (lu) { lineUp(pk, n, lu.dataset.lineup); }
       });
       const ev = $('#ev', p); if (ev) ev.oninput = () => { if (it.t === 'p') it.cap = ev.value; else if (ev.value.trim()) it.v = it.t === 's' ? ev.value.trim().slice(0, 8) : ev.value; redraw(); };
       if ($('#pickS', p)) $('#pickS', p).onclick = () => panel('😀 Pick a sticker', Object.keys(STICKERS).map(g => `<h4>${g}</h4><div class="grid">${STICKERS[g].map(s => `<button type="button" data-s="${s}">${s}</button>`).join('')}</div>`).join(''),
         q2 => q2.addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (b) { it.v = b.dataset.s; redraw(); editItem(pk, n); } }));
       if ($('#crop', p)) $('#crop', p).onclick = () => cropPanel(decoTarget(pk, n));
-      if ($('#cc', p)) $('#cc', p).oninput = e => { it.c = e.target.value; p.querySelectorAll('[data-c]').forEach(x => x.classList.remove('on')); redraw(); };
-      if ($('#opR', p)) $('#opR', p).oninput = e => { it.op = +e.target.value / 100; redraw(); };
+      if ($('#opR', p)) $('#opR', p).oninput = e => { it.op = +e.target.value / 100; if (it.op >= 1) delete it.op; redraw(); };
+      if ($('#flip', p)) $('#flip', p).onclick = e => { it.fl = it.fl ? 0 : 1; if (!it.fl) delete it.fl; e.target.classList.toggle('on', !!it.fl); redraw(); };
+      if ($('#lsR', p)) $('#lsR', p).oninput = e => { it.ls = +e.target.value; redraw(); };
+      if ($('#lhR', p)) $('#lhR', p).oninput = e => { it.lh = +e.target.value / 100; redraw(); };
       if ($('#noFill', p)) $('#noFill', p).onclick = () => { it.nf = !it.nf; if (it.nf && !+it.sw) { it.sw = 2; it.sc = it.sc || '#2a2233'; } redraw(); editItem(pk, n); };
       if ($('#toCut', p)) $('#toCut', p).onclick = () => cutter(it.v, (cut, ar) => { it.was = { f: it.f, cap: it.cap, crop: it.crop }; it.t = 'c'; it.cut = cut; it.ar = ar; it.o = 2; it.c = '#ffffff'; delete it.f; delete it.cap; delete it.crop; redraw(); editItem(pk, n); });
       if ($('#reCut', p)) $('#reCut', p).onclick = () => cutter(it.v, (cut, ar) => { it.cut = cut; it.ar = ar; redraw(); editItem(pk, n); }, it.cut);
@@ -732,6 +812,31 @@
       $('#back', p).onclick = () => { const arr = DECO[pk].items; arr.unshift(arr.splice(n, 1)[0]); n = 0; redraw(); };
       $('#front', p).onclick = () => { const arr = DECO[pk].items; arr.push(arr.splice(n, 1)[0]); n = arr.length - 1; redraw(); };
       $('#del', p).onclick = () => removeItem(pk, n);
+    });
+  }
+  const colorSet = it => it.t === 'n' ? NOTE_COLORS : it.t === 'c' ? ['#ffffff'].concat(COLORS) : it.t === 'h' ? SHAPE_COLORS : COLORS.concat(['#ffffff']);
+  /* line an item up with the page edges or middle */
+  function lineUp(pk, n, k) {
+    const it = DECO[pk].items[n], paper = root.querySelector(`.paper[data-pk="${CSS.escape(pk)}"]`), el = paper && paper.querySelector(`.dk[data-n="${n}"]`); if (!el) return;
+    const pw = paper.clientWidth, ph = paper.clientHeight, w = el.offsetWidth / pw * 100, h = el.offsetHeight / pw * 100, H = ph / pw * 100, m = 4;
+    if (k === 'l') it.x = m; if (k === 'c') it.x = 50 - w / 2; if (k === 'r') it.x = 100 - m - w;
+    if (k === 't') it.y = m; if (k === 'm') it.y = H / 2 - h / 2; if (k === 'b') it.y = H - m - h;
+    it.x = +(+it.x).toFixed(2); it.y = +(+it.y).toFixed(2); drawDeco(paper); select(pk, n); save(pk);
+  }
+  /* quick Color / Font boxes from the floating toolbar */
+  function quickColor(pk, n) {
+    const it = DECO[pk].items[n], paper = root.querySelector(`.paper[data-pk="${CSS.escape(pk)}"]`), isLine = it.t === 'h' && (SHAPE_KINDS[it.k] || {}).line;
+    const lbl = it.t === 'c' ? 'Outline color' : it.t === 'h' ? (isLine ? 'Line color' : 'Fill color') : it.t === 'n' ? 'Note color' : it.t === 'x' ? 'Text color' : 'Color';
+    panel(lbl, swatches(colorSet(it), it.c, 'data-c') + (it.t === 'h' && !isLine ? `<h4>Outline color</h4>${swatches(COLORS.concat(['#ffffff']), it.sc, 'data-sc')}` : ''), p => {
+      p.addEventListener('click', e => { const c = e.target.closest('[data-c]'), sc = e.target.closest('[data-sc]');
+        if (c && c.getAttribute('data-c')) { it.c = c.getAttribute('data-c'); drawDeco(paper); select(pk, n); save(pk); }
+        if (sc && sc.getAttribute('data-sc')) { it.sc = sc.getAttribute('data-sc'); if (!+it.sw) it.sw = 2; drawDeco(paper); select(pk, n); save(pk); } });
+    });
+  }
+  function quickFont(pk, n) {
+    const it = DECO[pk].items[n], paper = root.querySelector(`.paper[data-pk="${CSS.escape(pk)}"]`);
+    panel('Font', `<div class="fontList tall">${FONTS.map(([f, l]) => `<button type="button" class="${(it.f || 'Caveat') === f ? 'on' : ''}" data-font="${f}" style="font-family:'${f}'">${l}</button>`).join('')}</div>`, p => {
+      p.addEventListener('click', e => { const b = e.target.closest('[data-font]'); if (!b) return; it.f = b.dataset.font; p.querySelectorAll('[data-font]').forEach(x => x.classList.toggle('on', x === b)); drawDeco(paper); select(pk, n); save(pk); });
     });
   }
   function removeItem(pk, n) {
