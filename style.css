@@ -129,7 +129,8 @@ ol.steps { padding-left: 22px; margin: 6px 0; } ol.steps li { margin: 8px 0; lin
   html, body { background: #fff !important; }
   body > *:not(#bkRoot) { display: none !important; }
   #bkRoot { position: static; display: block; background: #fff; }
-  .bkBar, .bkNav, .tools, .panel, .saved, .hd, .selbox, .ctx, .guide { display: none !important; }
+  .bkBar, .bkNav, .tools, .panel, .saved, .hd, .selbox, .ctx, .guide, .marq { display: none !important; }
+  .msel { outline: none !important; }
   .bkWrap, .bkPages { display: block; overflow: visible; }
   .bkPage { break-after: page; page-break-after: always; padding: 0; overflow: visible; }
   .paper { box-shadow: none; max-width: none; min-height: 9.6in; border-radius: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -277,3 +278,9 @@ span[data-part] { display: inline-block; }
 .fontList button.on { background: #2a2233; color: #fff; }
 .tstyle .opt { min-width: 40px; }
 .ctxSw { width: 20px; height: 20px; border-radius: 50%; border: 1px solid rgba(0,0,0,.2); display: block; }
+
+/* ---------- pick several (v4.3) ---------- */
+.msel { outline: 1.5px solid #8f73d1 !important; outline-offset: 2px; }
+.selbox.group { outline: 1.5px dashed #8f73d1; pointer-events: auto; cursor: move; background: rgba(143,115,209,.05); touch-action: none; }
+.marq { position: fixed; z-index: 24; border: 1.5px solid #8f73d1; background: rgba(143,115,209,.14); pointer-events: none; border-radius: 3px; }
+.ctxN { align-self: center; font-size: 11px; font-weight: 600; padding: 0 8px 0 6px; color: #7a5cc2; white-space: nowrap; }

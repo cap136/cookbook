@@ -1,6 +1,9 @@
 /* Home Hub Cookbooks – reader + scrapbook editor (cap136/cookbook)
    Shared link:   ?b=BOOK_ID&t=SHARE_KEY        → read-only (with its decorations)
    Owner (you):   open from Home Hub (✨ Scrapbook) – the app key is kept on this device only.
+   v4.3: pick several – drag a box on empty page (computer) or press-and-hold empty page then drag (phone); Shift/Ctrl/⌘-click adds or removes;
+         drag any picked item to move them all; toolbar: Color for all, Line up, Copy, Delete; Ctrl/⌘+A picks everything on the page.
+         Tapping empty page now deselects on lift, so scrolling the page no longer closes the edit box.
    v4.2: an open edit box follows what you tap – tap another item and the box switches to it (same Edit / Color / Font view, stays shrunk if shrunk); tap empty page closes it.
    v4.1: full color picker everywhere (your colors saved to the sheet, big palette, any color, color code), ~30 fonts, text style
          (bold, italic, underline, caps, align, spacing, effects), see-through / flip / shadow for everything, photo frame color,
@@ -320,7 +323,7 @@
     const pk = paper.dataset.pk, d = DECO[pk], layer = $('.deco', paper);
     layer.innerHTML = d && d.items ? d.items.map((it, i) => itemHtml(it).replace('<div class="dk', `<div data-n="${i}" class="dk`)).join('') : '';
     applyParts(paper);
-    if (sel && sel.pk === pk) markSel(); else if (!sel) hideCtx();
+    if (sel && sel.pk === pk) markSel(); else if (MS && MS.pk === pk) markMulti(); else if (!sel && !MS) hideCtx();
   }
   const curPaper = () => root.querySelectorAll('.paper')[cur];
 
@@ -337,7 +340,7 @@
   const flushSaves = leaving => Object.keys(saveT).forEach(pk => saveNow(pk, leaving));
   window.addEventListener('pagehide', () => flushSaves(true));
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSaves(true); });
-  function addItem(it) {
+  function addItem(it) { histBreak();
     const p = curPaper(), pk = p.dataset.pk, pw = p.clientWidth, page = p.parentElement;
     it.x = it.x != null ? it.x : 50 - (it.w || 20) / 2 + (Math.random() * 10 - 5);
     it.y = it.y != null ? it.y : Math.max(4, (page.scrollTop + 120) / pw * 100 + (Math.random() * 10 - 5));
@@ -372,7 +375,7 @@
     return { l: l + (+p.x || 0) * pw / 100 + w * (1 - s) / 2, tp: tp + (+p.y || 0) * pw / 100 + h * (1 - s) / 2, w: w * s, h: h * s, r: +p.r || 0 };
   }
   function select(pk, n) { sel = { pk, n }; markSel(); }
-  function deselect() { sel = null; if (!root) return; root.querySelectorAll('.selbox').forEach(b => b.remove()); root.querySelectorAll('.dk.sel').forEach(e => e.classList.remove('sel')); hideCtx(); }
+  function deselect() { sel = null; if (MS) clearMulti(); if (!root) return; root.querySelectorAll('.selbox').forEach(b => b.remove()); root.querySelectorAll('.dk.sel').forEach(e => e.classList.remove('sel')); hideCtx(); }
   function markSel() {
     if (!root) return;
     root.querySelectorAll('.selbox').forEach(b => b.remove()); root.querySelectorAll('.dk.sel').forEach(e => e.classList.remove('sel'));
@@ -420,7 +423,7 @@
     c.style.left = Math.max(6, Math.min(innerWidth - w - 6, r.left + r.width / 2 - w / 2)) + 'px'; c.style.top = top + 'px';
   }
   function ctxAction(a) {
-    const t = selTarget(); if (!t) return; const pk = sel.pk;
+    const t = selTarget(); if (!t) return; const pk = sel.pk; histBreak();
     if (sel.part) {
       const part = sel.part, look = pageData(pk).look;
       if (a === 'text') return editText();
@@ -442,6 +445,146 @@
     if (a === 'del') { arr.splice(n, 1); sel = null; closePanel(); }
     drawDeco(t.paper); save(pk);
   }
+
+  /* ---------- pick several (v4.3) ----------
+     MS = { pk, list: [{ n } | { part }] } – things picked together on one page */
+  let MS = null, gdrag = null, marq = null;
+  const sameRef = (a, b) => a.n === b.n && a.part === b.part;
+  const inMulti = ns => MS && MS.list.some(r => sameRef(r, ns));
+  const paperOf = pk => root.querySelector(`.paper[data-pk="${CSS.escape(pk)}"]`);
+  function refEl(paper, r) { return r.part ? paper.querySelector(`[data-part="${r.part}"]`) : paper.querySelector(`.dk[data-n="${r.n}"]`); }
+  /* what's under a point, looking through the group box */
+  function refAt(x, y) {
+    for (const el of document.elementsFromPoint(x, y)) {
+      const dk = el.closest && el.closest('.dk'), pt = !dk && el.closest && el.closest('.paper [data-part]'); if (!dk && !pt) continue;
+      const pk = (dk || pt).closest('.paper').dataset.pk; return dk ? { pk, n: +dk.dataset.n } : { pk, part: pt.dataset.part };
+    }
+    return null;
+  }
+  function clearMulti() { MS = null; if (root) { root.querySelectorAll('.msel').forEach(e => e.classList.remove('msel')); root.querySelectorAll('.selbox.group').forEach(b => b.remove()); } }
+  function setMulti(pk, list) {
+    sel = null; if (root) { root.querySelectorAll('.selbox').forEach(b => b.remove()); root.querySelectorAll('.dk.sel').forEach(e => e.classList.remove('sel')); }
+    if (!list.length) { clearMulti(); hideCtx(); return; }
+    if (list.length === 1) { clearMulti(); sel = Object.assign({ pk }, list[0]); markSel(); return; }
+    if (EDITING) closePanel();
+    MS = { pk, list }; markMulti();
+  }
+  function toggleMulti(ns) {
+    let list = MS && MS.pk === ns.pk ? MS.list.slice() : sel && sel.pk === ns.pk ? [sel.part ? { part: sel.part } : { n: sel.n }] : [];
+    const r = ns.part ? { part: ns.part } : { n: ns.n };
+    list = list.some(x => sameRef(x, r)) ? list.filter(x => !sameRef(x, r)) : list.concat([r]);
+    setMulti(ns.pk, list);
+  }
+  function groupBox(paper) {
+    const pr = paper.getBoundingClientRect(); let L = 1e9, T = 1e9, R = -1e9, B = -1e9;
+    MS.list.forEach(r => { const el = refEl(paper, r); if (!el || !el.offsetParent) return; const b = el.getBoundingClientRect(); L = Math.min(L, b.left); T = Math.min(T, b.top); R = Math.max(R, b.right); B = Math.max(B, b.bottom); });
+    return L > R ? null : { l: L - pr.left, tp: T - pr.top, w: R - L, h: B - T };
+  }
+  function markMulti() {
+    if (!root || !MS) return; const paper = paperOf(MS.pk); if (!paper) return;
+    root.querySelectorAll('.msel').forEach(e => e.classList.remove('msel')); root.querySelectorAll('.selbox').forEach(b => b.remove());
+    MS.list = MS.list.filter(r => refEl(paper, r)); if (MS.list.length < 2) return setMulti(MS.pk, MS.list);
+    MS.list.forEach(r => refEl(paper, r).classList.add('msel'));
+    const g = document.createElement('div'); g.className = 'selbox group'; $('.deco', paper).appendChild(g); placeGroup(); showCtxMulti();
+  }
+  function placeGroup() { if (!MS) return; const paper = paperOf(MS.pk), g = paper && $('.selbox.group', paper), b = paper && groupBox(paper); if (!g || !b) return;
+    Object.assign(g.style, { left: b.l + 'px', top: b.tp + 'px', width: b.w + 'px', height: b.h + 'px', transform: 'none' }); placeCtx(); }
+  function showCtxMulti() {
+    hideCtx(); if (!MS || !editing) return; const items = MS.list.filter(r => !r.part).map(r => DECO[MS.pk].items[r.n]);
+    const B = [['lineup', 'Line up', 'shapes'], ['dup', 'Copy', 'dup'], ['del', 'Delete', 'trash']];
+    if (items.some(it => it && it.t !== 's' && it.t !== 'p')) B.unshift(['color', 'Color', 'swatch:linear-gradient(135deg,#ff66c4,#ffde59,#38b6ff)']);
+    const c = document.createElement('div'); c.className = 'ctx';
+    c.innerHTML = `<span class="ctxN">${MS.list.length} picked</span>` + B.map(([a, l, i]) => `<button type="button" data-ma="${a}" title="${l}">${i.startsWith('swatch:') ? `<i class="ctxSw" style="background:${i.slice(7)}"></i>` : icon(i)}<span>${l}</span></button>`).join('');
+    root.appendChild(c); c.addEventListener('click', e => { const b = e.target.closest('[data-ma]'); if (b) multiAction(b.dataset.ma); }); placeCtx();
+  }
+  function multiAction(a) {
+    if (!MS) return; histBreak(); const pk = MS.pk, paper = paperOf(pk), arr = DECO[pk].items, look = pageData(pk).look;
+    if (a === 'color') return panel('Color for all', swatches(COLORS.concat(['#ffffff']), '', 'data-c'), p => p.addEventListener('click', e => {
+      const c = e.target.closest('[data-c]'); const v = c && c.getAttribute('data-c'); if (!v || !MS) return;
+      MS.list.forEach(r => { const it = !r.part && arr[r.n]; if (it && it.t !== 's' && it.t !== 'p') it.c = v; }); drawDeco(paper); save(pk); }), 'multi');
+    if (a === 'lineup') return panel('Line up', `<h4>With each other</h4><div class="opts">${[['l', 'Left edges'], ['c', 'Centers'], ['r', 'Right edges'], ['t', 'Tops'], ['m', 'Middles'], ['b', 'Bottoms']].map(([k, l]) => `<button type="button" class="opt" data-mal="${k}">${l}</button>`).join('')}</div>
+      <h4>On the page</h4><div class="opts"><button type="button" class="opt" data-mal="pc">Center the group</button><button type="button" class="opt" data-mal="pm">Middle of the page</button></div>`,
+      p => p.addEventListener('click', e => { const b = e.target.closest('[data-mal]'); if (b) alignMulti(b.dataset.mal); }), 'multi');
+    if (a === 'dup') {
+      const copies = MS.list.filter(r => !r.part).map(r => { const cp = JSON.parse(JSON.stringify(arr[r.n])); cp.x = (+cp.x || 0) + 4; cp.y = (+cp.y || 0) + 4; arr.push(cp); return { n: arr.length - 1 }; });
+      drawDeco(paper); save(pk); return setMulti(pk, copies);
+    }
+    if (a === 'del') {
+      MS.list.filter(r => r.part).forEach(r => { look.hide = [...new Set((look.hide || []).concat(r.part))]; });
+      MS.list.filter(r => !r.part).map(r => r.n).sort((x, y) => y - x).forEach(n => arr.splice(n, 1));
+      paper.dataset.hide = hiddenParts(pk).join(' '); clearMulti(); hideCtx(); drawDeco(paper); save(pk);
+    }
+  }
+  /* move each picked thing by dx,dy page-pixels */
+  function shiftRef(pk, r, dxp, dyp, pw) {
+    const t = r.part ? partPos(pk, r.part) : DECO[pk].items[r.n]; if (!t) return;
+    t.x = +((+t.x || 0) + dxp / pw * 100).toFixed(2); t.y = +((+t.y || 0) + dyp / pw * 100).toFixed(2);
+  }
+  function alignMulti(k) {
+    const pk = MS.pk, paper = paperOf(pk), pw = paper.clientWidth, ph = paper.clientHeight, pr = paper.getBoundingClientRect(), g = groupBox(paper);
+    MS.list.forEach(r => { const el = refEl(paper, r); if (!el) return; const b = el.getBoundingClientRect(), l = b.left - pr.left, t = b.top - pr.top; let dx = 0, dy = 0;
+      if (k === 'l') dx = g.l - l; if (k === 'r') dx = g.l + g.w - (l + b.width); if (k === 'c') dx = g.l + g.w / 2 - (l + b.width / 2);
+      if (k === 't') dy = g.tp - t; if (k === 'b') dy = g.tp + g.h - (t + b.height); if (k === 'm') dy = g.tp + g.h / 2 - (t + b.height / 2);
+      if (k === 'pc') dx = pw / 2 - (g.l + g.w / 2); if (k === 'pm') dy = ph / 2 - (g.tp + g.h / 2);
+      shiftRef(pk, r, dx, dy, pw); });
+    drawDeco(paper); save(pk);
+  }
+  function startGroupDrag(e) {
+    const paper = paperOf(MS.pk), g = groupBox(paper);
+    gdrag = { paper, pw: paper.clientWidth, sx: e.clientX, sy: e.clientY, g, moved: false,
+      st: MS.list.map(r => { const t = r.part ? partPos(MS.pk, r.part) : DECO[MS.pk].items[r.n]; return { r, x: +t.x || 0, y: +t.y || 0 }; }) };
+  }
+  function startMarquee(e, paper) {
+    const touch = e.pointerType === 'touch';
+    marq = { paper, sx: e.clientX, sy: e.clientY, id: e.pointerId, on: false, touch, box: null, t: null };
+    const go = () => { if (!marq) return; marq.on = true; if (EDITING) closePanel(); deselect(); clearMulti();
+      const b = document.createElement('div'); b.className = 'marq'; document.body.appendChild(b); marq.box = b; drawMarq(marq.sx, marq.sy);
+      if (touch && navigator.vibrate) try { navigator.vibrate(12); } catch (er) {} };
+    if (touch) marq.t = setTimeout(go, 380); else { e.preventDefault(); marq.go = go; }
+  }
+  function drawMarq(x, y) { const m = marq; if (!m || !m.box) return; Object.assign(m.box.style, { left: Math.min(x, m.sx) + 'px', top: Math.min(y, m.sy) + 'px', width: Math.abs(x - m.sx) + 'px', height: Math.abs(y - m.sy) + 'px' }); m.x = x; m.y = y; }
+  document.addEventListener('pointermove', e => {
+    if (gdrag) {
+      e.preventDefault(); const d = gdrag, dx = e.clientX - d.sx, dy = e.clientY - d.sy;
+      if (!d.moved && Math.hypot(dx, dy) < 4) return; if (!d.moved) { d.moved = true; root.classList.add('dragging'); }
+      let ax = dx, ay = dy; const cx = d.g.l + d.g.w / 2 + dx, cy = d.g.tp + d.g.h / 2 + dy, ph = d.paper.clientHeight;
+      const snx = Math.abs(cx - d.pw / 2) < 7, sny = Math.abs(cy - ph / 2) < 7; if (snx) ax += d.pw / 2 - cx; if (sny) ay += ph / 2 - cy;
+      guide(d.paper, 'v', snx); guide(d.paper, 'h', sny);
+      d.st.forEach(o => { const t = o.r.part ? partPos(MS.pk, o.r.part) : DECO[MS.pk].items[o.r.n]; t.x = +(o.x + ax / d.pw * 100).toFixed(2); t.y = +(o.y + ay / d.pw * 100).toFixed(2);
+        if (!o.r.part) { const el = refEl(d.paper, o.r); if (el) { el.style.setProperty('--x', t.x); el.style.setProperty('--y', t.y); } } });
+      applyParts(d.paper); placeGroup(); return;
+    }
+    if (marq && e.pointerId === marq.id) {
+      const dist = Math.hypot(e.clientX - marq.sx, e.clientY - marq.sy);
+      if (!marq.on) { if (marq.touch) { if (dist > 8) { clearTimeout(marq.t); marq = null; } return; } if (dist > 5) marq.go(); else return; }
+      e.preventDefault(); drawMarq(e.clientX, e.clientY);
+    }
+  }, { passive: false });
+  /* while a press-and-hold box is being drawn on a phone, don't scroll the page */
+  document.addEventListener('touchmove', e => { if (marq && marq.on) e.preventDefault(); }, { passive: false });
+  const endMulti = e => {
+    if (gdrag) { const d = gdrag; gdrag = null; root.classList.remove('dragging'); guide(d.paper, 'v'); guide(d.paper, 'h'); if (d.moved) { histBreak(); save(MS.pk); placeGroup(); return; }
+      const u = e && e.type === 'pointerup' && refAt(e.clientX, e.clientY); if (u) { clearMulti(); sel = u; markSel(); } return; }  /* tap one of the group → just that one */
+    if (!marq || (e && e.pointerId !== marq.id)) return; const m = marq; marq = null; clearTimeout(m.t);
+    if (!m.on) { if (e && e.type === 'pointerup') { if (EDITING) closePanel(); deselect(); clearMulti(); } return; } /* plain tap on empty page */
+    if (m.box) m.box.remove(); if (e && e.type === 'pointercancel') return;
+    const L = Math.min(m.sx, m.x), R = Math.max(m.sx, m.x), T = Math.min(m.sy, m.y), B = Math.max(m.sy, m.y), pk = m.paper.dataset.pk, list = [];
+    const hit = el => { const b = el.getBoundingClientRect(); return b.width && b.right > L && b.left < R && b.bottom > T && b.top < B; };
+    m.paper.querySelectorAll('.deco .dk').forEach(el => { if (hit(el)) list.push({ n: +el.dataset.n }); });
+    m.paper.querySelectorAll('[data-part]').forEach(el => { if (el.offsetParent && !el.closest('.deco') && hit(el)) list.push({ part: el.dataset.part }); });
+    setMulti(pk, list);
+  };
+  document.addEventListener('pointerup', endMulti); document.addEventListener('pointercancel', endMulti);
+  document.addEventListener('keydown', e => {
+    if (!editing || /input|textarea|select/i.test((document.activeElement || {}).tagName || '') || (document.activeElement || {}).isContentEditable) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); const paper = curPaper(); setMulti(paper.dataset.pk, [...paper.querySelectorAll('.deco .dk')].map(el => ({ n: +el.dataset.n }))); return; }
+    if (!MS) return;
+    if (e.key === 'Escape') { clearMulti(); hideCtx(); return; }
+    if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); e.stopImmediatePropagation(); return multiAction('del'); }
+    const mv = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!mv) return;
+    e.preventDefault(); const paper = paperOf(MS.pk), pw = paper.clientWidth, st = (e.shiftKey ? 3 : .5) * pw / 100;
+    MS.list.forEach(r => shiftRef(MS.pk, r, mv[0] * st, mv[1] * st, pw)); drawDeco(paper); save(MS.pk);
+  }, true);
   /* the open box switches to the newly tapped thing, keeping the same kind of view when it fits */
   function followPanel(ns) {
     const kind = EDITING;
@@ -481,19 +624,24 @@
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   function guide(paper, k, on) { const g = $('.guide.' + k, paper); if (g) g.classList.toggle('on', !!on); }
   document.addEventListener('pointerdown', e => {
-    if (!editing || !root || drag) return;
+    if (!editing || !root || drag || gdrag || marq) return;
     if (e.target.closest('[contenteditable="true"], .ctx, .panel, .tools, .bkBar, .cutter')) return;
     const h = e.target.closest('.selbox .hd');
     if (h && sel) { e.preventDefault(); startDrag(e, h.dataset.h, true); return; }
-    const dk = e.target.closest('.dk'), part = !dk && e.target.closest('.paper [data-part]');
+    const dk = e.target.closest('.dk'), part = !dk && e.target.closest('.paper [data-part]'), gbox = !dk && !part && e.target.closest('.selbox.group');
     if (dk || part) {
       e.preventDefault(); const paper = (dk || part).closest('.paper'), pk = paper.dataset.pk;
       const ns = dk ? { pk, n: +dk.dataset.n } : { pk, part: part.dataset.part };
+      if (e.shiftKey || e.metaKey || e.ctrlKey) { toggleMulti(ns); return; }
+      if (MS && MS.pk === pk && inMulti(ns)) { startGroupDrag(e); return; }
+      if (MS) clearMulti();
       const wasSel = !!sel && sel.pk === ns.pk && sel.n === ns.n && sel.part === ns.part;
       if (!wasSel) { sel = ns; markSel(); if (EDITING) followPanel(ns); }
       startDrag(e, 'mv', wasSel); return;
     }
-    if (e.target.closest('.paper') && !e.target.closest('a,button')) { if (EDITING) closePanel(); deselect(); }
+    if (gbox && MS) { e.preventDefault(); const u = refAt(e.clientX, e.clientY); if (u && (e.shiftKey || e.metaKey || e.ctrlKey)) { toggleMulti(u); return; } startGroupDrag(e); return; }
+    const paper = e.target.closest('.paper');
+    if (paper && !e.target.closest('a,button')) startMarquee(e, paper);
   }, { passive: false });
   document.addEventListener('pointermove', e => {
     if (!drag) return; e.preventDefault();
@@ -531,7 +679,7 @@
   }, { passive: false });
   const endDrag = () => {
     if (!drag) return; const d = drag; drag = null; root.classList.remove('dragging'); guide(d.t.paper, 'v'); guide(d.t.paper, 'h');
-    if (d.moved) { save(sel.pk); placeSel(); showCtx(); return; }
+    if (d.moved) { histBreak(); save(sel.pk); placeSel(); showCtx(); return; }
     if (d.mode === 'mv' && d.wasSel) editText();   /* tap again on words or a title → type */
   };
   document.addEventListener('pointerup', endDrag); document.addEventListener('pointercancel', endDrag);
@@ -541,7 +689,7 @@
     if (it && it.t !== 'x' && it.t !== 'n') return editItem(sel.pk, sel.n);
     editText();
   });
-  window.addEventListener('resize', () => requestAnimationFrame(() => { placeSel(); }));
+  window.addEventListener('resize', () => requestAnimationFrame(() => { placeSel(); placeGroup(); }));
   document.addEventListener('scroll', () => placeCtx(), true);
 
   /* ---------- undo / redo ---------- */
@@ -552,10 +700,12 @@
     const t = Date.now(); if (!(lastPush.pk === pk && t - lastPush.t < 700)) { HIST.push({ pk, data: before }); if (HIST.length > 100) HIST.shift(); REDO.length = 0; }
     lastPush = { pk, t }; SNAP[pk] = now; undoBtns();
   }
+  /* each tap-action is its own undo step (only slider/drag streams group together) */
+  const histBreak = () => { lastPush = { pk: '', t: 0 }; };
   function undo(redo) {
     const A = redo ? REDO : HIST, B = redo ? HIST : REDO, h = A.pop(); if (!h) return toast(redo ? 'Nothing to redo' : 'Nothing to undo');
     B.push({ pk: h.pk, data: snapOf(h.pk) }); DECO[h.pk] = parse(h.data, { items: [], look: {} }); SNAP[h.pk] = h.data; lastPush = { pk: '', t: 0 };
-    sel = null; closePanel(); noHist = true; save(h.pk); noHist = false;
+    sel = null; MS = null; closePanel(); noHist = true; save(h.pk); noHist = false;
     const i = PAGES.findIndex(p => p.pk === h.pk), paper = root.querySelector(`.paper[data-pk="${CSS.escape(h.pk)}"]`);
     if (h.pk === 'book' || !paper) { THEME = themeOf(DECO.book); renderBook(i > -1 ? i : cur); }
     else { restyle(h.pk); paper.dataset.hide = hiddenParts(h.pk).join(' '); drawDeco(paper); deselect(); if (i > -1 && i !== cur) go(i); }
@@ -853,13 +1003,13 @@
       p.addEventListener('click', e => { const b = e.target.closest('[data-font]'); if (!b) return; it.f = b.dataset.font; p.querySelectorAll('[data-font]').forEach(x => x.classList.toggle('on', x === b)); drawDeco(paper); select(pk, n); save(pk); });
     }, 'font');
   }
-  function removeItem(pk, n) {
+  function removeItem(pk, n) { histBreak();
     const paper = root.querySelector(`.paper[data-pk="${CSS.escape(pk)}"]`);
     DECO[pk].items.splice(n, 1); sel = null; closePanel(); drawDeco(paper); save(pk);
   }
   /* computer keyboard: Delete/Backspace removes the picked item, arrows nudge it */
   document.addEventListener('keydown', e => {
-    if (!editing || !sel || e.ctrlKey || e.metaKey || /input|textarea|select/i.test((document.activeElement || {}).tagName || '') || (document.activeElement || {}).isContentEditable) return;
+    if (!editing || !sel || MS || e.ctrlKey || e.metaKey || /input|textarea|select/i.test((document.activeElement || {}).tagName || '') || (document.activeElement || {}).isContentEditable) return;
     const it = sel.part ? null : DECO[sel.pk] && DECO[sel.pk].items[sel.n];
     if (sel.part) { const mv = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!mv) return; e.preventDefault();
       const pp = partPos(sel.pk, sel.part), st = e.shiftKey ? 3 : .5; pp.x = +((+pp.x || 0) + mv[0] * st).toFixed(2); pp.y = +((+pp.y || 0) + mv[1] * st).toFixed(2);
