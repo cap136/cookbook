@@ -1,6 +1,10 @@
 /* Home Hub Cookbooks – reader + scrapbook editor (cap136/cookbook)
    Shared link:   ?b=BOOK_ID&t=SHARE_KEY        → read-only (with its decorations)
    Owner (you):   open from Home Hub (✨ Scrapbook) – the app key is kept on this device only.
+   v4.6: text effects on any text – tap any words on a page (titles, recipe details, ingredients, steps, notes, headings, welcome words,
+         contents…) and pick an effect: shadow, lift, 3D pop, glow, neon, highlight, gradient, outline only. An outline (thin / medium / thick,
+         any color) can go with any effect. Text color for page text too. "Use on every page" puts the same look on that kind of text in the whole book.
+         All of it saves with the book's decorations in Home Hub (no new Apps Script needed).
    v4.5.1: tapping off words you're typing (instead of Enter) now finishes and saves them.
    v4.5: width and height adjust separately on everything – side dots on every item and built-in part, Width / Height sliders (with ‹ ›)
          in every edit box. Stickers, words and cut-outs stretch; notes keep their text size; photos change frame shape instead of squishing.
@@ -66,6 +70,7 @@
     hide: '<path d="M3 3l18 18"/><path d="M10.6 6.1A9.6 9.6 0 0 1 12 6c5 0 9 6 9 6a16 16 0 0 1-3 3.5M6.6 6.6C4.2 8.3 3 12 3 12s4 6 9 6a8.6 8.6 0 0 0 4.3-1.2"/>',
     reset: '<path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5"/>',
     more: '<circle cx="5" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="19" cy="12" r="1.4" fill="currentColor"/>',
+    fx: '<path d="M4 20l6-15 6 15"/><path d="M6.5 14h7"/><path d="M19 3v5M16.5 5.5h5"/>',
     undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
     redo: '<path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>',
     share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/>',
@@ -199,7 +204,7 @@
     const b = BOOK, emo = b.emoji || THEME.e || '📖', E = resolve(D), P = [];
     P.push({ pk: 'cover', cls: 'cover', html: `${b.cover ? cropImg(b.cover, (DECO.book || {}).coverCrop, 'cimg', 'data-part="cover"', 'auto') : `<div class="ce" data-part="emoji">${esc(emo)}</div>`}
       <h1 data-part="title">${esc(b.name || 'Cookbook')}</h1><div class="cs" data-part="count">${E.length} recipe${E.length === 1 ? '' : 's'}</div><div class="cb" data-part="label">${esc(emo)} Home Hub cookbook</div>` });
-    if (String(b.intro || '').trim()) P.push({ pk: 'welcome', html: `<h2 data-part="title"><span data-part="emoji">${esc(emo)}</span> Welcome</h2><div class="intro">${esc(b.intro)}</div>` });
+    if (String(b.intro || '').trim()) P.push({ pk: 'welcome', html: `<h2 data-part="title"><span data-part="emoji">${esc(emo)}</span> Welcome</h2><div class="intro" data-part="intro">${esc(b.intro)}</div>` });
     const tocAt = P.length; P.push({ pk: 'toc', html: '' });
     const start = {}; let last = null;
     E.forEach(e => {
@@ -207,22 +212,24 @@
       const r = e.r, steps = String(r.steps || '').split(/\n+/).map(s => s.replace(/^\s*(\d+[.)]|[-•*])\s*/, '').trim()).filter(Boolean);
       start[r.id] = P.length;
       P.push({ pk: 'r:' + r.id, html: `${pic(r.photo) ? cropImg(r.photo, ((DECO['r:' + r.id] || {}).look || {}).crop, 'hero', 'data-part="photo"', 'auto') : ''}
-        <h2 data-part="title">${esc(r.name)}</h2><div class="meta">${[r.cat, r.servings ? r.servings + ' servings' : '', r.prep ? 'prep ' + mins(r.prep) : '', r.cook ? 'cook ' + mins(r.cook) : '', r.rating ? '★'.repeat(Math.min(5, +r.rating)) : ''].filter(Boolean).map(esc).join(' · ')}</div>
-        ${e.note ? `<div class="bnote">${esc(e.note)}</div>` : ''}
-        ${e.ing.length ? `<h3>Ingredients</h3><ul class="ing">${e.ing.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
-        ${steps.length ? `<h3>Steps</h3><ol class="steps">${steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}
-        ${r.notes ? `<h3>Notes</h3><p class="intro" style="font-size:16px">${esc(r.notes)}</p>` : ''}
-        ${/^https?:\/\//.test(r.source || '') ? `<p class="small">Original recipe: <a href="${esc(r.source)}" target="_blank" rel="noopener">${esc(String(r.source).replace(/^https?:\/\/(www\.)?/, '').split('/')[0])}</a></p>` : ''}` });
+        <h2 data-part="title">${esc(r.name)}</h2><div class="meta" data-part="meta">${[r.cat, r.servings ? r.servings + ' servings' : '', r.prep ? 'prep ' + mins(r.prep) : '', r.cook ? 'cook ' + mins(r.cook) : '', r.rating ? '★'.repeat(Math.min(5, +r.rating)) : ''].filter(Boolean).map(esc).join(' · ')}</div>
+        ${e.note ? `<div class="bnote" data-part="note">${esc(e.note)}</div>` : ''}
+        ${e.ing.length ? `<h3 data-part="ingHead">Ingredients</h3><ul class="ing" data-part="ing">${e.ing.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+        ${steps.length ? `<h3 data-part="stepsHead">Steps</h3><ol class="steps" data-part="steps">${steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}
+        ${r.notes ? `<h3 data-part="notesHead">Notes</h3><p class="intro" data-part="notes" style="font-size:16px">${esc(r.notes)}</p>` : ''}
+        ${/^https?:\/\//.test(r.source || '') ? `<p class="small" data-part="source">Original recipe: <a href="${esc(r.source)}" target="_blank" rel="noopener">${esc(String(r.source).replace(/^https?:\/\/(www\.)?/, '').split('/')[0])}</a></p>` : ''}` });
     });
     if (!E.length) P.push({ pk: 'empty', html: `<h2>No recipes yet</h2><p class="small">Add recipes to this book in Home Hub (📚 Books on any recipe), or set it to fill itself.</p>` });
     P.push({ pk: 'end', cls: 'endp', html: `<div class="end"><span data-part="emoji">${esc(emo)}</span><br><span data-part="title">The End</span></div>` });
     let toc = '', ls = null;
     E.forEach(e => { if (e.section !== ls) { if (e.section) toc += `<div class="ts">${esc(e.section)}</div>`; ls = e.section; } toc += `<a data-go="${start[e.r.id]}"><span>${esc(e.r.name)}</span><span>${start[e.r.id] + 1}</span></a>`; });
-    P[tocAt].html = `<h2>Contents</h2><div class="toc">${toc || '<p class="small">Nothing here yet.</p>'}</div>`;
+    P[tocAt].html = `<h2 data-part="title">Contents</h2><div class="toc" data-part="toc">${toc || '<p class="small">Nothing here yet.</p>'}</div>`;
     return P;
   }
   /* built-in parts of a page (book emoji, title, recipe count, label, cover photo) can be hidden per page, or on every page via the book theme */
-  const PART_NAMES = { emoji: 'book emoji', title: 'title', count: 'recipe count', label: '“Home Hub cookbook” label', cover: 'cover photo', photo: 'recipe photo' };
+  const PART_NAMES = { emoji: 'book emoji', title: 'title', count: 'recipe count', label: '“Home Hub cookbook” label', cover: 'cover photo', photo: 'recipe photo',
+    meta: 'recipe details', note: 'book note', ingHead: 'Ingredients heading', ing: 'ingredients', stepsHead: 'Steps heading', steps: 'steps',
+    notesHead: 'Notes heading', notes: 'notes', source: 'recipe link', intro: 'welcome words', toc: 'contents list' };
   function hiddenParts(pk) { const own = ((DECO[pk] || {}).look || {}).hide || [], all = (pk !== 'book' && THEME.hideAll) || []; return [...new Set(own.concat(all))]; }
   /* v3.3: rename here → saved to the Home Hub sheet (Cookbooks / Cookbook Recipes / Recipes tabs). Needs Cookbooks.gs v1.4. */
   function renameKind(pk, part) {
@@ -255,13 +262,30 @@
   }
   function partPanel(pk, part) {
     const paper = root.querySelector(`.paper[data-pk="${CSS.escape(pk)}"]`), look = pageData(pk).look, th = pageData('book'), isPic = part === 'cover' || part === 'photo';
+    const own = (look.fx || {})[part], allFx = (th.fxAll || {})[part];
     panel('✏️ ' + (PART_NAMES[part] || part).replace(/^./, c => c.toUpperCase()), `<p class="small">This comes with the page. Drag it to move it, pull a corner dot to resize, the bottom handle to turn${renameKind(pk, part) ? ', or tap it again to retype it' : ''}.</p>
       <h4>Size</h4><input type="range" id="psR" min="20" max="400" step="1" value="${Math.round((+(partPosOr(pk, part).s) || 1) * 100)}">
       <h4>Width</h4><input type="range" id="pxR" min="10" max="400" step="1" value="${Math.round((+(partPosOr(pk, part).sx) || 1) * 100)}">
       <h4>Height</h4><input type="range" id="pyR" min="10" max="400" step="1" value="${Math.round((+(partPosOr(pk, part).sy) || 1) * 100)}">
       ${renameHtml(pk, part)}${isPic ? '<div class="row2" style="margin-top:0"><button type="button" class="pri" id="crop">✂️ Crop &amp; zoom</button></div>' : ''}
-      <div class="row2"><button type="button" class="ghost" id="rs0">Put it back where it was</button><button type="button" class="ghost" id="h1">🙈 Hide on this page</button>${part === 'emoji' || part === 'label' ? `<button type="button" class="ghost" id="hA">🙈 Hide on every page</button>` : ''}</div>`, p => {
+      ${isPic ? '' : fxHtml(fxOf(pk, part) || {}, false, true) + `<div class="row2"><button type="button" class="ghost" id="fxAll">Use this look on every page</button>${own || allFx ? '<button type="button" class="ghost" id="fx0">No effects</button>' : ''}</div>${allFx ? '<p class="small">This kind of text has a look for every page. Changing it here changes just this page.</p>' : ''}`}
+      <div class="row2"><button type="button" class="ghost" id="rs0">Put it back where it was</button><button type="button" class="ghost" id="h1">🙈 Hide on this page</button>${!['title', 'count', 'cover', 'photo'].includes(part) ? `<button type="button" class="ghost" id="hA">🙈 Hide on every page</button>` : ''}</div>`, p => {
       if ($('#crop', p)) $('#crop', p).onclick = () => cropPanel(part === 'cover' ? coverTarget() : heroTarget(pk));
+      if (!isPic) {
+        const reAll = () => root.querySelectorAll('.paper').forEach(pp => applyParts(pp)), after = () => { if (sel) placeSel(); };
+        p.addEventListener('click', e => {
+          if (e.target.closest('#fxAll')) { histBreak(); const cur0 = fxOf(pk, part); th.fxAll = th.fxAll || {}; if (cur0 && Object.keys(cur0).length) th.fxAll[part] = JSON.parse(JSON.stringify(cur0)); else delete th.fxAll[part];
+            Object.keys(DECO).forEach(k => { const f = ((DECO[k] || {}).look || {}).fx; if (k !== 'book' && f && f[part]) { delete f[part]; save(k); } });
+            save('book'); reAll(); after(); toast('Same look on every page'); return partPanel(pk, part); }
+          if (e.target.closest('#fx0')) { histBreak(); look.fx = look.fx || {}; if (allFx) look.fx[part] = {}; else delete look.fx[part]; applyParts(paper); after(); save(pk); return partPanel(pk, part); }
+          if (!e.target.closest('[data-ef],[data-fol],[data-ftc0],[data-ec],[data-ec2],[data-foc],[data-ftc]')) return;
+          look.fx = look.fx || {}; if (!look.fx[part]) look.fx[part] = JSON.parse(JSON.stringify(fxOf(pk, part) || {}));
+          const r = fxClick(e, look.fx[part]); if (!r) return;
+          if (!Object.keys(look.fx[part]).length && !allFx) delete look.fx[part];
+          histBreak(); applyParts(paper); after(); save(pk);
+          if (r === 'panel') { const b = $('.panel .pbody'), y = b ? b.scrollTop : 0; partPanel(pk, part); const b2 = $('.panel .pbody'); if (b2) b2.scrollTop = y; }
+        });
+      }
       if ($('#rnS', p)) $('#rnS', p).onclick = () => doRename(pk, part, $('#rnV', p).value, $('#rnSt', p));
       if ($('#rnV', p)) { $('#rnV', p).onkeydown = e => { if (e.key === 'Enter') $('#rnS', p).click(); }; }
       [['#psR', 's'], ['#pxR', 'sx'], ['#pyR', 'sy']].forEach(([id, k]) => { const r = $(id, p); if (r) r.oninput = () => { partPos(pk, part)[k] = +r.value / 100; applyParts(paper); if (sel) placeSel(); save(pk); }; });
@@ -303,16 +327,82 @@
   /* ---------- decorations ---------- */
   /* text look (v4.1): it.it italic, it.u underline, it.up caps, it.al align, it.ls letter spacing, it.lh line spacing, it.ef effect + it.ec effect color, it.tc note text color */
   function textLook(it) {
-    const L = []; const ec = esc(it.ec || (it.ef === 'glow' ? '#ffffff' : it.ef === 'highlight' ? '#fff27a' : '#ffffff'));
+    const L = [];
     if (it.it) L.push('font-style:italic'); if (it.u) L.push('text-decoration:underline'); if (it.up) L.push('text-transform:uppercase');
     if (it.al) L.push('text-align:' + esc(it.al)); if (it.ls != null && +it.ls) L.push(`letter-spacing:${+it.ls / 100}em`); if (it.lh) L.push(`line-height:${+it.lh}`);
-    if (it.tc) L.push('color:' + esc(it.tc));
-    if (it.ef === 'shadow') L.push(`text-shadow:.06em .06em 0 ${ec}`);
-    if (it.ef === 'lift') L.push('text-shadow:0 .08em .18em rgba(0,0,0,.35)');
-    if (it.ef === 'glow') L.push(`text-shadow:0 0 .15em ${ec},0 0 .3em ${ec}`);
-    if (it.ef === 'outline') L.push(`-webkit-text-stroke:.05em ${ec};paint-order:stroke fill`);
-    if (it.ef === 'highlight') L.push(`background:${ec};padding:.05em .25em;border-radius:.15em;-webkit-box-decoration-break:clone;box-decoration-break:clone`);
+    return L.join(';') + (L.length ? ';' : '') + fxCss(it, true);
+  }
+  /* ---------- text effects (v4.6) – shared by words, notes and every bit of page text ----------
+     o.ef effect, o.ec effect color, o.ec2 gradient end color, o.ol outline 0–3, o.oc outline color, o.tc text color.
+     Page text keeps its effects in look.fx[part] (one page) or DECO.book.fxAll[part] (every page). */
+  const FX = [['', 'None'], ['shadow', 'Shadow'], ['lift', 'Lift'], ['pop', '3D pop'], ['glow', 'Glow'], ['neon', 'Neon'], ['highlight', 'Highlight'], ['gradient', 'Gradient'], ['hollow', 'Outline only']];
+  const FX_DEF = { shadow: '#ffffff', glow: '#ffffff', neon: '#ff66c4', pop: '#c9b6f2', highlight: '#fff27a', gradient: '#f7a8c3', hollow: '#2a2233' };
+  const FX_COLS = ['#ffffff', '#2a2233', '#fff27a', '#ffd6e0', '#f7a8c3', '#c9b6f2', '#9cc8f2', '#9fd8b5', '#ff914d'];
+  const OLW = [0, .03, .055, .09];
+  function fxCss(o, inline) {
+    if (!o) return '';
+    let ef = o.ef || '', ol = +o.ol || 0, oc = o.oc;
+    if (ef === 'outline') { ef = ''; ol = ol || 2; oc = oc || o.ec || '#ffffff'; }   /* v4.1 outline */
+    const c = esc(o.ec || FX_DEF[ef] || '#ffffff'), c2 = esc(o.ec2 || '#c9b6f2'), L = [];
+    if (o.tc) L.push('color:' + esc(o.tc));
+    if (ef === 'shadow') L.push(`text-shadow:.06em .06em 0 ${c}`);
+    if (ef === 'lift') L.push('text-shadow:0 .08em .18em rgba(0,0,0,.35)');
+    if (ef === 'glow') L.push(`text-shadow:0 0 .15em ${c},0 0 .3em ${c}`);
+    if (ef === 'neon') L.push(`color:#ffffff;text-shadow:0 0 .04em #fff,0 0 .12em ${c},0 0 .3em ${c},0 0 .55em ${c}`);
+    if (ef === 'pop') L.push(`text-shadow:.025em .025em 0 ${c},.05em .05em 0 ${c},.075em .075em 0 ${c},.1em .1em 0 ${c}`);
+    if (ef === 'highlight' && inline) L.push(`background:${c};padding:.05em .25em;border-radius:.15em;-webkit-box-decoration-break:clone;box-decoration-break:clone`);
+    if (ef === 'gradient') L.push(`background-image:linear-gradient(90deg,${c},${c2});-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent`);
+    if (ef === 'hollow') { L.push('-webkit-text-fill-color:transparent'); ol = ol || 2; oc = o.ec || FX_DEF.hollow; }
+    if (ol) L.push(`-webkit-text-stroke:${OLW[Math.min(3, ol)]}em ${esc(oc || '#2a2233')};paint-order:stroke fill`);
     return L.join(';') + (L.length ? ';' : '');
+  }
+  function fxHtml(o, noBg, tcRow) {
+    const legacy = o.ef === 'outline', ef = legacy ? '' : (o.ef || ''), hollow = ef === 'hollow';
+    let ol = legacy ? (+o.ol || 2) : (+o.ol || 0); if (hollow) ol = ol || 2;
+    let h = tcRow ? `<h4 id="fxSec">Text color</h4>${swatches(['#2a2233', '#3a3226', '#7a5cc2', '#b3263a', '#2f6fb3', '#3f8f6b', '#ffffff'], o.tc || '', 'data-ftc')}<div class="row2" style="margin-top:6px"><button type="button" class="ghost" data-ftc0="1">Usual color</button></div>` : '';
+    h += `<h4${tcRow ? '' : ' id="fxSec"'}>Effect</h4><div class="opts">${FX.filter(([v]) => !(noBg && (v === 'highlight' || v === 'gradient'))).map(([v, l]) => `<button type="button" class="opt${ef === v ? ' on' : ''}" data-ef="${v}">${l}</button>`).join('')}</div>`;
+    if (ef && ef !== 'lift') h += `<h4>${ef === 'gradient' ? 'From color' : hollow ? 'Outline color' : 'Effect color'}</h4>${swatches(FX_COLS, o.ec || FX_DEF[ef], 'data-ec')}`;
+    if (ef === 'gradient') h += `<h4>To color</h4>${swatches(FX_COLS, o.ec2 || '#c9b6f2', 'data-ec2')}`;
+    h += `<h4>${hollow ? 'Outline thickness' : 'Outline (goes with any effect)'}</h4><div class="opts">${[[0, 'None'], [1, 'Thin'], [2, 'Medium'], [3, 'Thick']].filter(([v]) => !(hollow && !v)).map(([v, l]) => `<button type="button" class="opt${ol === v ? ' on' : ''}" data-fol="${v}">${l}</button>`).join('')}</div>`;
+    if (ol && !hollow) h += `<h4>Outline color</h4>${swatches(FX_COLS, o.oc || (legacy ? o.ec || '#ffffff' : '#2a2233'), 'data-foc')}`;
+    return h;
+  }
+  /* a tap in the effects part of an edit box → changes o; 'panel' = redraw the box too, 'draw' = just the page */
+  function fxClick(e, o) {
+    const t = e.target, pick = (a) => { const b = t.closest(`[${a}]`); const v = b && b.getAttribute(a); if (!v) return null; const c = b.closest('.cpk'); if (c) c.querySelectorAll('.sw').forEach(x => x.classList.toggle('on', x.getAttribute(a) === v)); return v; };
+    if (o.ef === 'outline') { o.ol = +o.ol || 2; o.oc = o.oc || o.ec || '#ffffff'; delete o.ef; delete o.ec; }
+    const ef = t.closest('[data-ef]'); if (ef) { if (ef.dataset.ef) o.ef = ef.dataset.ef; else delete o.ef; delete o.ec; delete o.ec2; return 'panel'; }
+    const fo = t.closest('[data-fol]'); if (fo) { const v = +fo.dataset.fol; if (v) o.ol = v; else { delete o.ol; delete o.oc; } return 'panel'; }
+    if (t.closest('[data-ftc0]')) { delete o.tc; return 'panel'; }
+    let v;
+    if ((v = pick('data-ec2'))) { o.ec2 = v; return 'draw'; }
+    if ((v = pick('data-ec'))) { o.ec = v; return 'draw'; }
+    if ((v = pick('data-foc'))) { o.oc = v; return 'draw'; }
+    if ((v = pick('data-ftc'))) { o.tc = v; return 'draw'; }
+    return null;
+  }
+  const FX_PROPS = ['color', 'text-shadow', 'background-image', '-webkit-background-clip', 'background-clip', '-webkit-text-fill-color', '-webkit-text-stroke', 'paint-order'];
+  const TEXT_PART = part => part !== 'cover' && part !== 'photo';
+  function fxOf(pk, part) {
+    const own = (((DECO[pk] || {}).look || {}).fx || {})[part]; if (own) return own;
+    return pk !== 'book' ? ((DECO.book || {}).fxAll || {})[part] || null : null;
+  }
+  /* highlight on page text: each line gets a marker band (lists: every item) */
+  function hlWrap(el, on) {
+    (el.matches('ul,ol') ? [...el.children] : [el]).forEach(h => {
+      const w = h.querySelector(':scope > .fxm');
+      if (on && !w) { const s = document.createElement('span'); s.className = 'fxm'; while (h.firstChild) s.appendChild(h.firstChild); h.appendChild(s); }
+      if (!on && w) { while (w.firstChild) h.insertBefore(w.firstChild, w); w.remove(); }
+    });
+  }
+  function applyFx(el, o) {
+    const css = fxCss(o, false), hl = o && o.ef === 'highlight' ? (o.ec || FX_DEF.highlight) : '', key = css + '|' + hl;
+    if ((el.dataset.fx || '|') === key) return;
+    FX_PROPS.forEach(p => el.style.removeProperty(p));
+    css.split(';').forEach(d => { const i = d.indexOf(':'); if (i > 0) el.style.setProperty(d.slice(0, i).trim(), d.slice(i + 1).trim()); });
+    if (hl) el.style.setProperty('--fxhl', hl); else el.style.removeProperty('--fxhl');
+    el.classList.toggle('fxhl', !!hl); hlWrap(el, !!hl);
+    if (key === '|') delete el.dataset.fx; else el.dataset.fx = key;
   }
   function itemHtml(it) {
     const v = esc(it.v), st = `--x:${+it.x || 0};--y:${+it.y || 0};--w:${+it.w || 20};--r:${+it.r || 0};${it.c ? `--c:${esc(it.c)};` : ''}${it.f && (it.t === 'x' || it.t === 'n') ? `--f:'${esc(it.f)}';` : ''}`
@@ -368,6 +458,7 @@
       const p = pos[el.dataset.part];
       if (movedPos(p)) { el.dataset.moved = '1'; el.style.setProperty('--tx', +p.x || 0); el.style.setProperty('--ty', +p.y || 0); el.style.setProperty('--ts', p.s != null ? +p.s : 1); el.style.setProperty('--tr', +p.r || 0); el.style.setProperty('--tsx', +p.sx || 1); el.style.setProperty('--tsy', +p.sy || 1); }
       else if (el.dataset.moved) { delete el.dataset.moved; ['--tx', '--ty', '--ts', '--tr', '--tsx', '--tsy'].forEach(v => el.style.removeProperty(v)); }
+      if (TEXT_PART(el.dataset.part)) applyFx(el, fxOf(pk, el.dataset.part));
     });
   }
   function selTarget() {
@@ -411,13 +502,13 @@
     const B = [];
     if (sel.part) {
       if (renameKind(sel.pk, sel.part)) B.push(['text', sel.part === 'emoji' ? 'Change' : 'Rename', 'type']);
-      if (sel.part === 'cover' || sel.part === 'photo') B.push(['crop', 'Crop', 'crop']);
+      if (sel.part === 'cover' || sel.part === 'photo') B.push(['crop', 'Crop', 'crop']); else B.push(['fx', 'Effects', 'fx']);
       if (movedPos((pageData(sel.pk).look.pos || {})[sel.part])) B.push(['reset', 'Put back', 'reset']);
       B.push(['hide', 'Hide', 'hide'], ['more', 'More', 'more']);
     } else {
       const it = selItem(); B.push(['edit', 'Edit', 'edit']);
       if (it.t !== 's' && it.t !== 'p') B.push(['color', 'Color', 'swatch:' + (it.c || '#c9b6f2')]);
-      if (it.t === 'x' || it.t === 'n') B.push(['font', 'Font', 'type'], ['text', 'Type', 'edit']);
+      if (it.t === 'x' || it.t === 'n') B.push(['font', 'Font', 'type'], ['fx', 'Effects', 'fx'], ['text', 'Type', 'edit']);
       if (it.t === 'p') B.push(['crop', 'Crop', 'crop']);
       B.push(['dup', 'Copy', 'dup'], ['fwd', 'Forward', 'fwd'], ['back', 'Back', 'back'], ['del', 'Delete', 'trash']);
     }
@@ -433,6 +524,8 @@
     top = Math.max(60, Math.min(innerHeight - h - 90, top));
     c.style.left = Math.max(6, Math.min(innerWidth - w - 6, r.left + r.width / 2 - w / 2)) + 'px'; c.style.top = top + 'px';
   }
+  /* open edit box scrolled to the effects */
+  function toFx() { const b = $('.panel .pbody'), s = b && $('#fxSec', b); if (s) b.scrollTop += s.getBoundingClientRect().top - b.getBoundingClientRect().top - 6; }
   function ctxAction(a) {
     const t = selTarget(); if (!t) return; const pk = sel.pk; histBreak();
     if (sel.part) {
@@ -442,10 +535,12 @@
       if (a === 'reset') { if (look.pos) delete look.pos[part]; applyParts(t.paper); markSel(); save(pk); return; }
       if (a === 'hide') { look.hide = [...new Set((look.hide || []).concat(part))]; t.paper.dataset.hide = hiddenParts(pk).join(' '); deselect(); save(pk); return; }
       if (a === 'more') return partPanel(pk, part);
+      if (a === 'fx') { partPanel(pk, part); return toFx(); }
       return;
     }
     const arr = DECO[pk].items, n = sel.n, it = arr[n];
     if (a === 'edit') return editItem(pk, n);
+    if (a === 'fx') { editItem(pk, n); return toFx(); }
     if (a === 'color') return quickColor(pk, n);
     if (a === 'font') return quickFont(pk, n);
     if (a === 'text') return editText();
@@ -994,8 +1089,7 @@
         ${[['left', 'Left'], ['center', 'Center'], ['right', 'Right']].map(([a, l]) => `<button type="button" class="opt${(it.al || (it.t === 'n' ? 'left' : 'center')) === a ? ' on' : ''}" data-al="${a}">${l}</button>`).join('')}</div>
       <h4>Letter spacing</h4><input type="range" id="lsR" min="-10" max="40" step="1" value="${+it.ls || 0}">
       <h4>Line spacing</h4><input type="range" id="lhR" min="70" max="220" step="5" value="${Math.round((+it.lh || (it.t === 'n' ? 1.15 : 1.1)) * 100)}">
-      <h4>Effect</h4><div class="opts">${[['', 'None'], ['shadow', 'Shadow'], ['lift', 'Lift'], ['outline', 'Outline'], ['highlight', 'Highlight'], ['glow', 'Glow']].map(([v, l]) => `<button type="button" class="opt${(it.ef || '') === v ? ' on' : ''}" data-ef="${v}">${l}</button>`).join('')}</div>
-      ${it.ef && it.ef !== 'lift' ? `<h4>Effect color</h4>${swatches(['#ffffff', '#2a2233', '#fff27a', '#ffd6e0', '#c9b6f2', '#9cc8f2', '#9fd8b5', '#ff914d'], it.ec, 'data-ec')}` : ''}
+      ${fxHtml(it, it.t === 'n', false)}
       ${it.t === 'n' ? `<h4>Text color</h4>${swatches(['#3a3226', '#2a2233', '#7a5cc2', '#b3263a', '#2f6fb3', '#3f8f6b'], it.tc || '#3a3226', 'data-tc')}` : ''}`;
     if (it.t !== 's' && it.t !== 'p') body = `<h4>${it.t === 'c' ? 'Outline color' : it.t === 'h' ? (isLine ? 'Color' : 'Fill color') : it.t === 'n' ? 'Note color' : it.t === 'x' ? 'Text color' : 'Color'}</h4>${swatches(colorSet(it), it.c, 'data-c')}` + body;
     body += `<h4>See-through</h4><input type="range" id="opR" min="10" max="100" step="5" value="${Math.round((it.op != null ? +it.op : 1) * 100)}">
@@ -1024,8 +1118,7 @@
         if (fo) { it.f = fo.dataset.font; on('[data-font]', fo); redraw(); }
         const tg = e.target.closest('[data-tog]'); if (tg) { const k = tg.dataset.tog; it[k] = it[k] ? 0 : 1; if (!it[k]) delete it[k]; tg.classList.toggle('on', !!it[k]); redraw(); }
         const al = e.target.closest('[data-al]'); if (al) { it.al = al.dataset.al; on('[data-al]', al); redraw(); }
-        const ef = e.target.closest('[data-ef]'); if (ef) { if (ef.dataset.ef) it.ef = ef.dataset.ef; else delete it.ef; redraw(); return editItem(pk, n); }
-        const ec = e.target.closest('[data-ec]'); if (ec) { it.ec = ec.dataset.ec; redraw(); }
+        const fxr = fxClick(e, it); if (fxr) { histBreak(); redraw(); if (fxr === 'panel') { const b = $('.panel .pbody'), y = b ? b.scrollTop : 0; editItem(pk, n); const b2 = $('.panel .pbody'); if (b2) b2.scrollTop = y; } return; }
         const tc = e.target.closest('[data-tc]'); if (tc) { it.tc = tc.dataset.tc; redraw(); }
         const fcB = e.target.closest('[data-fc]'); if (fcB) { it.fc = fcB.dataset.fc; redraw(); }
         const shd = e.target.closest('[data-shd]'); if (shd) { if (shd.dataset.shd === '') delete it.sh; else it.sh = +shd.dataset.shd; on('[data-shd]', shd); redraw(); }
@@ -1352,6 +1445,7 @@
   /* ---------- clicks in the reader ---------- */
   async function onClick(e) {
     const t = e.target;
+    if (editing && t.closest('.paper a')) { e.preventDefault(); return; }
     if (t.closest('[data-print]')) { deselect(); return window.print(); }
     if (t.closest('.bkPrev')) return go(cur - 1);
     if (t.closest('.bkNext')) return go(cur + 1);

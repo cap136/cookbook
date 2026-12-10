@@ -294,3 +294,17 @@ span[data-part] { display: inline-block; }
 
 /* ---------- width / height on their own (v4.5) ---------- */
 .dk.n { min-height: calc(var(--pw) * var(--w) / 100 * var(--h, .7)); }
+
+/* v4.6: every bit of page text can be picked, hidden and given effects */
+.paper[data-hide~="meta"] [data-part="meta"] { display: none !important; }
+.paper[data-hide~="note"] [data-part="note"] { display: none !important; }
+.paper[data-hide~="ingHead"] [data-part="ingHead"] { display: none !important; }
+.paper[data-hide~="ing"] [data-part="ing"] { display: none !important; }
+.paper[data-hide~="stepsHead"] [data-part="stepsHead"] { display: none !important; }
+.paper[data-hide~="steps"] [data-part="steps"] { display: none !important; }
+.paper[data-hide~="notesHead"] [data-part="notesHead"] { display: none !important; }
+.paper[data-hide~="notes"] [data-part="notes"] { display: none !important; }
+.paper[data-hide~="source"] [data-part="source"] { display: none !important; }
+.paper[data-hide~="intro"] [data-part="intro"] { display: none !important; }
+.paper[data-hide~="toc"] [data-part="toc"] { display: none !important; }
+.fxhl .fxm { background: var(--fxhl); padding: .04em .22em; border-radius: .15em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
