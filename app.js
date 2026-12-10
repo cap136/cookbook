@@ -1,6 +1,7 @@
 /* Home Hub Cookbooks – reader + scrapbook editor (cap136/cookbook)
    Shared link:   ?b=BOOK_ID&t=SHARE_KEY        → read-only (with its decorations)
    Owner (you):   open from Home Hub (✨ Scrapbook) – the app key is kept on this device only.
+   v3.4: ✂️ Crop & zoom – the cover photo, recipe photos and photos you added: drag to move, pinch/slider to zoom, frame shape, fill or whole photo. Saved with the book's decorations in Home Hub; the original picture isn't changed.
    v3.3: tap a book, section or recipe title (or the book emoji) in Decorate → Rename saves to the Home Hub sheet.
    v3.2: built-in page parts (book emoji, title, recipe count, label, cover photo) – tap in Decorate to hide them or make them movable + editable.
    v3.1: every sticker, tape, photo, note and words can be adjusted (✎ or double-tap) and deleted (✕, 🗑️ or Delete key).
@@ -14,6 +15,16 @@
   const pic = u => { u = String(u || '').trim(); const m = /drive\.google\.com/.test(u) && u.match(/[-\w]{25,}/); return m ? 'https://drive.google.com/thumbnail?sz=w1200&id=' + m[0] : u; };
   const list = s => String(s || '').split(/\s*[,\n]\s*/).map(x => x.trim()).filter(Boolean);
   const parse = (s, d) => { try { return s ? JSON.parse(s) : d; } catch (e) { return d; } };
+
+  /* ---------- ✂️ photo crop (v3.4): x/y = which part shows (0–100), z = zoom, fit 'cover' fills the frame / 'contain' shows the whole photo, ar = frame shape ---------- */
+  const SHAPES = [['auto', 'As taken', 0], ['wide', 'Wide', 16 / 9], ['land', 'Landscape', 4 / 3], ['square', 'Square', 1], ['tall', 'Tall', 3 / 4]];
+  const shapeOf = k => SHAPES.find(s => s[0] === k) || SHAPES[0];
+  const cnum = (v, d, lo, hi) => (v === '' || v == null || !isFinite(+v)) ? d : Math.max(lo, Math.min(hi, +v));
+  function cropVars(c, defShape) { c = c || {}; const ar = shapeOf(c.ar || defShape)[2];
+    return `--cx:${cnum(c.x, 50, 0, 100)}%;--cy:${cnum(c.y, 50, 0, 100)}%;--z:${cnum(c.z, 1, 1, 5)};--fit:${c.fit === 'contain' ? 'contain' : 'cover'};${ar ? `--ar:${+ar.toFixed(4)};` : ''}`; }
+  const cropCls = (c, defShape) => 'cropbox' + (shapeOf((c || {}).ar || defShape)[2] ? ' fixed' : '') + ((c || {}).fit === 'contain' ? ' fit' : '');
+  const cropImg = (src, c, cls, attrs, defShape, keepBroken) => `<div class="${cropCls(c, defShape)} ${cls}" ${attrs || ''} style="${cropVars(c, defShape)}"><img src="${esc(pic(src))}" alt="" referrerpolicy="no-referrer"${keepBroken ? '' : ' onerror="this.parentNode.remove()"'}></div>`;
+  const shelfCrop = c => c ? `object-position:${cnum(c.x, 50, 0, 100)}% ${cnum(c.y, 50, 0, 100)}%;transform:scale(${cnum(c.z, 1, 1, 5)});transform-origin:${cnum(c.x, 50, 0, 100)}% ${cnum(c.y, 50, 0, 100)}%` : '';
 
   /* ---------- key (owner) ---------- */
   const q = new URLSearchParams(location.search);
@@ -93,13 +104,13 @@
   }
 
   /* ---------- state ---------- */
-  let D = null, BOOK = null, PAGES = [], DECO = {}, THEME = null, editing = false, sel = null, root = null, cur = 0;
+  let D = null, BOOK = null, PAGES = [], DECO = {}, THEME = null, editing = false, sel = null, root = null, cur = 0, CROP = null;
   const pageData = pk => (DECO[pk] = DECO[pk] || { items: [], look: {} });
 
   /* ---------- pages ---------- */
   function buildPages() {
     const b = BOOK, emo = b.emoji || THEME.e || '📖', E = resolve(D), P = [];
-    P.push({ pk: 'cover', cls: 'cover', html: `${b.cover ? `<img class="cimg" data-part="cover" src="${esc(pic(b.cover))}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : `<div class="ce" data-part="emoji">${esc(emo)}</div>`}
+    P.push({ pk: 'cover', cls: 'cover', html: `${b.cover ? cropImg(b.cover, (DECO.book || {}).coverCrop, 'cimg', 'data-part="cover"', 'auto') : `<div class="ce" data-part="emoji">${esc(emo)}</div>`}
       <h1 data-part="title">${esc(b.name || 'Cookbook')}</h1><div class="cs" data-part="count">${E.length} recipe${E.length === 1 ? '' : 's'}</div><div class="cb" data-part="label">${esc(emo)} Home Hub cookbook</div>` });
     if (String(b.intro || '').trim()) P.push({ pk: 'welcome', html: `<h2 data-part="title"><span data-part="emoji">${esc(emo)}</span> Welcome</h2><div class="intro">${esc(b.intro)}</div>` });
     const tocAt = P.length; P.push({ pk: 'toc', html: '' });
@@ -108,7 +119,7 @@
       if (e.section !== last) { if (e.section) P.push({ pk: 'sec:' + e.section, cls: 'section', html: `<div class="se" data-part="emoji">${esc(emo)}</div><h2 data-part="title">${esc(e.section)}</h2><div class="small" data-part="count">${E.filter(x => x.section === e.section).length} recipes</div>` }); last = e.section; }
       const r = e.r, steps = String(r.steps || '').split(/\n+/).map(s => s.replace(/^\s*(\d+[.)]|[-•*])\s*/, '').trim()).filter(Boolean);
       start[r.id] = P.length;
-      P.push({ pk: 'r:' + r.id, html: `${pic(r.photo) ? `<img class="hero" src="${esc(pic(r.photo))}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
+      P.push({ pk: 'r:' + r.id, html: `${pic(r.photo) ? cropImg(r.photo, ((DECO['r:' + r.id] || {}).look || {}).crop, 'hero', 'data-part="photo"', 'auto') : ''}
         <h2 data-part="title">${esc(r.name)}</h2><div class="meta">${[r.cat, r.servings ? r.servings + ' servings' : '', r.prep ? 'prep ' + r.prep + ' min' : '', r.cook ? 'cook ' + r.cook + ' min' : '', r.rating ? '★'.repeat(Math.min(5, +r.rating)) : ''].filter(Boolean).map(esc).join(' · ')}</div>
         ${e.note ? `<div class="bnote">${esc(e.note)}</div>` : ''}
         ${e.ing.length ? `<h3>Ingredients</h3><ul class="ing">${e.ing.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
@@ -124,7 +135,7 @@
     return P;
   }
   /* built-in parts of a page (book emoji, title, recipe count, label, cover photo) can be hidden per page, or on every page via the book theme */
-  const PART_NAMES = { emoji: 'book emoji', title: 'title', count: 'recipe count', label: '“Home Hub cookbook” label', cover: 'cover photo' };
+  const PART_NAMES = { emoji: 'book emoji', title: 'title', count: 'recipe count', label: '“Home Hub cookbook” label', cover: 'cover photo', photo: 'recipe photo' };
   function hiddenParts(pk) { const own = ((DECO[pk] || {}).look || {}).hide || [], all = (pk !== 'book' && THEME.hideAll) || []; return [...new Set(own.concat(all))]; }
   /* v3.3: rename here → saved to the Home Hub sheet (Cookbooks / Cookbook Recipes / Recipes tabs). Needs Cookbooks.gs v1.4. */
   function renameKind(pk, part) {
@@ -156,10 +167,11 @@
     } catch (e) { st.textContent = /unknown|action/i.test(e.message) ? 'Home Hub needs the new Cookbooks.gs (v1.4) installed first.' : 'Didn’t save: ' + e.message; }
   }
   function partPanel(pk, part) {
-    const paper = root.querySelector(`.paper[data-pk="${CSS.escape(pk)}"]`), look = pageData(pk).look, th = pageData('book');
+    const paper = root.querySelector(`.paper[data-pk="${CSS.escape(pk)}"]`), look = pageData(pk).look, th = pageData('book'), isPic = part === 'cover' || part === 'photo';
     panel('✏️ ' + (PART_NAMES[part] || part).replace(/^./, c => c.toUpperCase()), `<p class="small">This comes with the page${part === 'emoji' ? ' (it’s the book’s emoji – change it in Home Hub)' : ''}, so it can’t be dragged like a sticker. You can make it movable (drag, resize, turn – words changed that way stay on this page only) or hide it.</p>
-      ${renameHtml(pk, part)}
-      <div class="row2"><button type="button" class="${renameKind(pk, part) ? 'ghost' : 'pri'}" id="mv">✋ Make it movable</button><button type="button" class="ghost" id="h1">🙈 Hide on this page</button>${part === 'emoji' || part === 'label' ? `<button type="button" class="ghost" id="hA">🙈 Hide on every page</button>` : ''}</div>`, p => {
+      ${renameHtml(pk, part)}${isPic ? '<div class="row2" style="margin-top:0"><button type="button" class="pri" id="crop">✂️ Crop &amp; zoom</button></div>' : ''}
+      <div class="row2"><button type="button" class="${renameKind(pk, part) || isPic ? 'ghost' : 'pri'}" id="mv">✋ Make it movable</button><button type="button" class="ghost" id="h1">🙈 Hide on this page</button>${part === 'emoji' || part === 'label' ? `<button type="button" class="ghost" id="hA">🙈 Hide on every page</button>` : ''}</div>`, p => {
+      if ($('#crop', p)) $('#crop', p).onclick = () => cropPanel(part === 'cover' ? coverTarget() : heroTarget(pk));
       if ($('#rnS', p)) $('#rnS', p).onclick = () => doRename(pk, part, $('#rnV', p).value, $('#rnSt', p));
       if ($('#rnV', p)) { $('#rnV', p).focus(); $('#rnV', p).onkeydown = e => { if (e.key === 'Enter') $('#rnS', p).click(); }; }
       /* swap the built-in part for a copy you can drag, resize, turn and edit (words or sticker), placed where it was */
@@ -168,7 +180,8 @@
         const x = (r.left - pr.left) / pw * 100, y = (r.top - pr.top) / pw * 100, w = Math.max(8, Math.min(100, r.width / pw * 100));
         let it;
         if (part === 'emoji') { const sw = r.height / pw * 100 / .82; it = { t: 's', v: el.textContent.trim(), w: +sw.toFixed(2), x: +(x + r.width / pw * 50 - sw / 2).toFixed(2), y: +y.toFixed(2), r: 0 }; }
-        else if (part === 'cover') { it = { t: 'p', v: BOOK.cover, f: 'plain', cap: '', w: +w.toFixed(2), x: +x.toFixed(2), y: +y.toFixed(2), r: 0 }; }
+        else if (isPic) { const src = part === 'cover' ? BOOK.cover : (D.recipes.find(r0 => r0.id === pk.slice(2)) || {}).photo, c0 = part === 'cover' ? th.coverCrop : look.crop;
+          it = { t: 'p', v: src, f: 'plain', cap: '', w: +w.toFixed(2), x: +x.toFixed(2), y: +y.toFixed(2), r: 0, crop: Object.assign({ ar: 'auto' }, c0 || {}) }; }
         else { const fam = cs.fontFamily.split(',')[0].replace(/['"]/g, '').trim(), fw = parseFloat(cs.fontSize) / .16 / pw * 100;
           const ww = Math.max(w, fw * 0.6), cx = x + r.width / pw * 50;
           it = { t: 'x', nw: 1, b: +cs.fontWeight >= 600 ? 1 : 0, v: el.innerText.trim(), c: cs.color.startsWith('rgb') ? rgbHex(cs.color) : cs.color, f: fam, w: +fw.toFixed(2), x: +(x).toFixed(2), y: +(y - 1).toFixed(2), r: 0 }; }
@@ -215,7 +228,7 @@
     const v = esc(it.v), st = `--x:${+it.x || 0};--y:${+it.y || 0};--w:${+it.w || 20};--r:${+it.r || 0};${it.c ? `--c:${esc(it.c)};` : ''}${it.f && it.t === 'x' ? `--f:'${esc(it.f)}';` : ''}`;
     if (it.t === 's') return `<div class="dk s" style="${st}">${v}</div>`;
     if (it.t === 't') return `<div class="dk t" style="${st}--h:${it.h != null ? +it.h : .2};"><div class="tb tp-${esc(it.p || 'plain')}"></div></div>`;
-    if (it.t === 'p') return `<div class="dk p" style="${st}"><div class="fr f-${esc(it.f || 'polaroid')}" style="position:relative"><img src="${esc(pic(it.v))}" alt="" referrerpolicy="no-referrer">${it.f === 'polaroid' || !it.f ? `<div class="cap">${esc(it.cap || '')}</div>` : ''}</div></div>`;
+    if (it.t === 'p') return `<div class="dk p" style="${st}"><div class="fr f-${esc(it.f || 'polaroid')}" style="position:relative">${cropImg(it.v, it.crop, '', '', 'square', true)}${it.f === 'polaroid' || !it.f ? `<div class="cap">${esc(it.cap || '')}</div>` : ''}</div></div>`;
     if (it.t === 'n') return `<div class="dk n" style="${st}">${v}</div>`;
     if (it.t === 'x') return `<div class="dk x${it.nw ? ' nw' : ''}${it.b ? ' bold' : ''}" style="${st}">${v}</div>`;
     return '';
@@ -295,7 +308,7 @@
     root.appendChild(t);
     t.addEventListener('click', e => { const b = e.target.closest('[data-tool]'); if (b) openTool(b.dataset.tool); });
   }
-  function closePanel() { const p = $('.panel'); if (p) p.remove(); }
+  function closePanel() { if (CROP) { const e = CROP.T.el(); if (e) e.classList.remove('cropping'); CROP = null; } const p = $('.panel'); if (p) p.remove(); }
   function panel(title, html, wire) {
     closePanel();
     const p = document.createElement('div'); p.className = 'panel';
@@ -390,7 +403,8 @@
     if (it.t === 's') body += `<h4>Sticker</h4><div class="row2" style="margin-top:0"><input type="text" id="ev" value="${esc(it.v)}" style="flex:1"><button type="button" class="ghost" id="pickS">Pick another</button></div>`;
     if (it.t === 'n' || it.t === 'x') body += `<h4>${it.t === 'n' ? 'Note' : 'Words'}</h4><textarea id="ev">${esc(it.v)}</textarea>`;
     if (it.t === 'p') body += `<h4>Frame</h4><div class="opts">${[['polaroid', 'Polaroid'], ['tape', 'Taped'], ['plain', 'Plain'], ['round', 'Circle']].map(([v, l]) => `<button type="button" class="opt${(it.f || 'polaroid') === v ? ' on' : ''}" data-fr="${v}">${l}</button>`).join('')}</div>
-      <h4>Caption (polaroid)</h4><input type="text" id="ev" value="${esc(it.cap || '')}" placeholder="Caption">`;
+      <h4>Caption (polaroid)</h4><input type="text" id="ev" value="${esc(it.cap || '')}" placeholder="Caption">
+      <div class="row2"><button type="button" class="ghost" id="crop">✂️ Crop &amp; zoom</button></div>`;
     if (it.t === 't') body += `<h4>Pattern</h4><div class="opts">${TAPE.map(([v, l]) => `<button type="button" class="opt${(it.p || 'plain') === v ? ' on' : ''}" data-p="${v}">${l}</button>`).join('')}</div>`;
     if (it.t === 'x') body += `<h4>Lettering</h4><div class="opts">${FONTS.map(([f, l]) => `<button type="button" class="opt${(it.f || 'Caveat') === f ? ' on' : ''}" data-font="${f}" style="font-family:'${f}'">${l}</button>`).join('')}</div>`;
     if (it.t !== 's' && it.t !== 'p') body += `<h4>Color</h4>${swatches(it.t === 'n' ? NOTE_COLORS : COLORS.concat(['#ffffff']), it.c, 'data-c')}`;
@@ -412,6 +426,7 @@
       const ev = $('#ev', p); if (ev) ev.oninput = () => { if (it.t === 'p') it.cap = ev.value; else if (ev.value.trim()) it.v = it.t === 's' ? ev.value.trim().slice(0, 8) : ev.value; redraw(); };
       if ($('#pickS', p)) $('#pickS', p).onclick = () => panel('😀 Pick a sticker', Object.keys(STICKERS).map(g => `<h4>${g}</h4><div class="grid">${STICKERS[g].map(s => `<button type="button" data-s="${s}">${s}</button>`).join('')}</div>`).join(''),
         q2 => q2.addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (b) { it.v = b.dataset.s; redraw(); editItem(pk, n); } }));
+      if ($('#crop', p)) $('#crop', p).onclick = () => cropPanel(decoTarget(pk, n));
       $('#szR', p).oninput = e => { it.w = +e.target.value; redraw(); };
       if ($('#thR', p)) $('#thR', p).oninput = e => { it.h = +e.target.value / 100; redraw(); };
       $('#roR', p).oninput = e => { it.r = +e.target.value; redraw(); };
@@ -436,6 +451,74 @@
     e.preventDefault(); const step = e.shiftKey ? 3 : .5; it.x = +((+it.x || 0) + mv[0] * step).toFixed(2); it.y = +((+it.y || 0) + mv[1] * step).toFixed(2);
     const s = sel; drawDeco(root.querySelector(`.paper[data-pk="${CSS.escape(s.pk)}"]`)); select(s.pk, s.n); save(s.pk);
   });
+
+  /* ---------- ✂️ crop & zoom (v3.4) ---------- */
+  /* a target = one photo spot: the book cover, a recipe's photo, or a photo you added to a page */
+  function coverTarget() { return { defShape: 'auto', cls: 'cimg', el: () => root.querySelector('.paper[data-pk="cover"] .cimg'),
+    get: () => pageData('book').coverCrop, set: c => { if (c) pageData('book').coverCrop = c; else delete pageData('book').coverCrop; }, save: () => save('book') }; }
+  function heroTarget(pk) { return { defShape: 'auto', cls: 'hero', el: () => root.querySelector(`.paper[data-pk="${CSS.escape(pk)}"] .hero`),
+    get: () => pageData(pk).look.crop, set: c => { if (c) pageData(pk).look.crop = c; else delete pageData(pk).look.crop; }, save: () => save(pk) }; }
+  function decoTarget(pk, n) { return { defShape: 'square', cls: '', back: () => editItem(pk, n), el: () => root.querySelector(`.paper[data-pk="${CSS.escape(pk)}"] .dk[data-n="${n}"] .cropbox`),
+    get: () => DECO[pk].items[n].crop, set: c => { if (c) DECO[pk].items[n].crop = c; else delete DECO[pk].items[n].crop; }, save: () => save(pk) }; }
+  function cropPanel(T) {
+    const fresh = () => ({ x: 50, y: 50, z: 1, fit: 'cover', ar: T.defShape });
+    const c = Object.assign(fresh(), T.get() || {}), el0 = T.el(); if (!el0) return;
+    const p = panel('✂️ Crop &amp; zoom', `<p class="small">Drag the photo on the page to move it. Pinch (or the slider) to zoom. Your original picture isn’t changed.</p>
+      <h4>Show</h4><div class="opts"><button type="button" class="opt" data-fit="cover">Fill the frame</button><button type="button" class="opt" data-fit="contain">Whole photo</button></div>
+      <h4>Frame shape</h4><div class="opts">${SHAPES.map(([k, l]) => `<button type="button" class="opt" data-ar="${k}">${l}</button>`).join('')}</div>
+      <h4>Zoom</h4><input type="range" id="cz" min="1" max="4" step="0.01">
+      <h4>Left ↔ Right</h4><input type="range" id="cx" min="0" max="100" step="0.5">
+      <h4>Up ↕ Down</h4><input type="range" id="cy" min="0" max="100" step="0.5">
+      <div class="row2"><button type="button" class="pri" id="ok">Done</button><button type="button" class="ghost" id="rst">↺ Reset</button>${T.back ? '<button type="button" class="ghost" id="bk">‹ Back</button>' : ''}</div>`, p => {
+      p.classList.add('adj');
+      p.addEventListener('click', e => { const f = e.target.closest('[data-fit]'), a = e.target.closest('[data-ar]');
+        if (f) { c.fit = f.dataset.fit; sync(); } if (a) { c.ar = a.dataset.ar; sync(); } });
+      $('#cz', p).oninput = e => { c.z = +e.target.value; sync(true); };
+      $('#cx', p).oninput = e => { c.x = +e.target.value; sync(true); };
+      $('#cy', p).oninput = e => { c.y = +e.target.value; sync(true); };
+      $('#ok', p).onclick = () => T.back ? T.back() : closePanel();
+      $('#rst', p).onclick = () => { Object.assign(c, fresh()); T.set(null); paint(); T.save(); controls(); };
+      if ($('#bk', p)) $('#bk', p).onclick = () => T.back();
+    });
+    function paint() { const el = T.el(); if (!el) return; el.className = cropCls(c, T.defShape) + (T.cls ? ' ' + T.cls : '') + ' cropping'; el.setAttribute('style', cropVars(c, T.defShape)); }
+    function controls(fromSlider) {
+      p.querySelectorAll('[data-fit]').forEach(b => b.classList.toggle('on', b.dataset.fit === c.fit));
+      p.querySelectorAll('[data-ar]').forEach(b => b.classList.toggle('on', b.dataset.ar === c.ar));
+      if (!fromSlider) { $('#cz', p).value = c.z; $('#cx', p).value = c.x; $('#cy', p).value = c.y; }
+    }
+    function sync(fromSlider) {
+      c.x = +cnum(c.x, 50, 0, 100).toFixed(1); c.y = +cnum(c.y, 50, 0, 100).toFixed(1); c.z = +cnum(c.z, 1, 1, 4).toFixed(2);
+      T.set(Object.assign({}, c)); paint(); controls(fromSlider); T.save();
+    }
+    CROP = { T, c, sync };
+    paint(); controls();
+    el0.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
+  /* drag to move, pinch or scroll-wheel to zoom – only on the photo being cropped */
+  const ptrs = new Map(); let cdrag = null;
+  const mid = m => { let x = 0, y = 0; m.forEach(v => { x += v.x; y += v.y; }); return { x: x / Math.max(1, m.size), y: y / Math.max(1, m.size) }; };
+  const pdist = m => { const v = [...m.values()]; return v.length > 1 ? Math.hypot(v[0].x - v[1].x, v[0].y - v[1].y) : 0; };
+  const onCrop = e => { if (!CROP) return null; const el = CROP.T.el(); return el && el.contains(e.target) ? el : null; };
+  function cropBase(el) { const r = el.getBoundingClientRect(), c = CROP.c; cdrag = { el, w: r.width, h: r.height, x0: c.x, y0: c.y, z0: c.z, pts: new Map(ptrs), d0: pdist(ptrs) }; }
+  document.addEventListener('pointerdown', e => {
+    const el = onCrop(e); if (!el) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); cropBase(el);
+  }, { capture: true, passive: false });
+  document.addEventListener('pointermove', e => {
+    if (!cdrag || !CROP || !ptrs.has(e.pointerId)) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const a = mid(cdrag.pts), b = mid(ptrs), c = CROP.c;
+    c.x = cdrag.x0 - (b.x - a.x) / cdrag.w * 100; c.y = cdrag.y0 - (b.y - a.y) / cdrag.h * 100;
+    if (cdrag.d0 > 0 && ptrs.size > 1) c.z = cdrag.z0 * pdist(ptrs) / cdrag.d0;
+    CROP.sync();
+  }, { capture: true, passive: false });
+  const cropUp = e => { if (!ptrs.has(e.pointerId)) return; ptrs.delete(e.pointerId); e.stopImmediatePropagation(); if (ptrs.size && CROP && cdrag) cropBase(cdrag.el); else cdrag = null; };
+  document.addEventListener('pointerup', cropUp, true); document.addEventListener('pointercancel', cropUp, true);
+  document.addEventListener('click', e => { if (onCrop(e)) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+  document.addEventListener('dblclick', e => { if (onCrop(e)) e.stopImmediatePropagation(); }, true);
+  document.addEventListener('wheel', e => { if (!onCrop(e)) return; e.preventDefault(); CROP.c.z = CROP.c.z * (e.deltaY < 0 ? 1.08 : 1 / 1.08); CROP.sync(); }, { passive: false });
   async function shrink(file) {
     return new Promise((ok, no) => { const img = new Image(); img.onload = () => { const s = Math.min(1, 1400 / Math.max(img.width, img.height)), c = document.createElement('canvas');
       c.width = img.width * s; c.height = img.height * s; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); ok(c.toDataURL('image/jpeg', .85)); }; img.onerror = no; img.src = URL.createObjectURL(file); });
@@ -609,7 +692,7 @@
     books = books.filter(b => !b.hidden).sort((a, b) => (+a.order || 99) - (+b.order || 99));
     document.body.innerHTML = `<div class="shelfPage"><h1>📚 Your cookbooks</h1><p class="sub">Tap a book to read it, then ✏️ Decorate to scrapbook it. Only you can decorate on this device.</p>
       <div class="shelf">${books.map(b => { const th = themeOf(parse(b.theme, {}));
-        return `<button type="button" class="sbook" data-b="${esc(b.id)}" style="background:${esc(b.color || '#ece4fb')};--head:'${esc(th.head)}'">${b.cover ? `<img src="${esc(pic(b.cover))}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
+        return `<button type="button" class="sbook" data-b="${esc(b.id)}" style="background:${esc(b.color || '#ece4fb')};--head:'${esc(th.head)}'">${b.cover ? `<img src="${esc(pic(b.cover))}" alt="" referrerpolicy="no-referrer" style="${shelfCrop(th.coverCrop)}" onerror="this.remove()">` : ''}
         <span class="t">${esc(b.name)}</span>${b.cover ? '<span></span>' : `<span class="e">${esc(b.emoji || th.e)}</span>`}<span class="m">${b.count} recipe${b.count === 1 ? '' : 's'}${b.shared ? ' · 🔗' : ''}</span></button>`; }).join('')}</div>
       <p class="sub" style="margin-top:16px">New books, recipes and sections are made in Home Hub. 🔗 = shared link is on.</p>
       <p><button type="button" class="ghost" data-lib="1">🖼️ Image library</button></p></div>`;

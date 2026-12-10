@@ -7,3 +7,4 @@ A read-only reader for cookbooks shared from Home Hub (Kitchen → 📚 Cookbook
 - The reader itself (styles + `BookReader`) is the same as Home Hub's `BookReader.html`.
 
 - 🖼️ **Image library** (owner): the shelf's 🖼️ Image library button (`?lib=1`) and ✏️ Decorate → 🖼️ Library. Pictures come from Home Hub's `Cookbook Images` tab: the 📷 Cookbook Images Drive folder (sub-folders = tags), uploads, and recipe link pictures. Use one as a page photo, a recipe photo or a book cover. Needs `CookbookImages.gs` + `Cookbooks.gs` v1.3 in Home Hub.
+- ✂️ **Crop & zoom** (owner): in ✏️ Decorate, tap the cover photo or a recipe photo → ✂️ Crop & zoom, or ✎ a photo you added. Drag to move, pinch / slider / scroll wheel to zoom, pick a frame shape, fill the frame or show the whole photo. Saved with the book's decorations in Home Hub (no new Apps Script needed); the shelf uses the cover crop too.
