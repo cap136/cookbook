@@ -1,6 +1,7 @@
 /* Home Hub Cookbooks – reader + scrapbook editor (cap136/cookbook)
    Shared link:   ?b=BOOK_ID&t=SHARE_KEY        → read-only (with its decorations)
    Owner (you):   open from Home Hub (✨ Scrapbook) – the app key is kept on this device only.
+   v4.4: every slider in an edit box has ‹ › arrow buttons (one exact step per tap, hold to keep going) and shows its number.
    v4.3: pick several – drag a box on empty page (computer) or press-and-hold empty page then drag (phone); Shift/Ctrl/⌘-click adds or removes;
          drag any picked item to move them all; toolbar: Color for all, Line up, Copy, Delete; Ctrl/⌘+A picks everything on the page.
          Tapping empty page now deselects on lift, so scrolling the page no longer closes the edit box.
@@ -756,6 +757,28 @@
     bar.addEventListener('pointerup', end); bar.addEventListener('pointercancel', end);
     bar.addEventListener('dblclick', e => { if (!e.target.closest('button')) { PPOS = null; keepPos(); placePanel(p); } });
   }
+  /* ‹ › arrows + number on every slider: one exact step per tap, hold to repeat */
+  const RANGE_UNIT = { roR: '°', opR: '%' };
+  function stepRanges(p) {
+    p.querySelectorAll('input[type="range"]').forEach(r => {
+      if (r.closest('.rstep')) return;
+      const box = document.createElement('div'); box.className = 'rstep'; r.parentNode.insertBefore(box, r);
+      box.innerHTML = '<button type="button" class="rarrow" data-dir="-1" aria-label="Less">‹</button>'; box.appendChild(r);
+      box.insertAdjacentHTML('beforeend', '<button type="button" class="rarrow" data-dir="1" aria-label="More">›</button><span class="rval"></span>');
+      if (r.style.flex) { box.style.flex = r.style.flex; r.style.flex = ''; }
+      const out = $('.rval', box), show = () => { const v = +r.value, st = +r.step || 1; out.textContent = (st < 1 ? v.toFixed(st < .1 ? 2 : 1) : Math.round(v)) + (RANGE_UNIT[r.id] || ''); };
+      show(); r.addEventListener('input', show);
+      const bump = dir => { const st = +r.step || 1, mn = r.min === '' ? 0 : +r.min, mx = r.max === '' ? 100 : +r.max;
+        const v = Math.max(mn, Math.min(mx, +(+r.value + dir * st).toFixed(4))); if (v === +r.value) return; r.value = v;
+        r.dispatchEvent(new Event('input', { bubbles: true })); r.dispatchEvent(new Event('change', { bubbles: true })); };
+      box.querySelectorAll('.rarrow').forEach(b => {
+        let t1 = null, t2 = null; const stop = () => { clearTimeout(t1); clearInterval(t2); t1 = t2 = null; };
+        b.addEventListener('pointerdown', e => { e.preventDefault(); const dir = +b.dataset.dir; bump(dir); t1 = setTimeout(() => { t2 = setInterval(() => bump(dir), 70); }, 380); });
+        ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => b.addEventListener(ev, stop));
+        b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); bump(+b.dataset.dir); } });
+      });
+    });
+  }
   /* what the open box is editing: 'item' | 'color' | 'font' | 'part' (null for tool boxes like Shapes) */
   let EDITING = null;
   function panel(title, html, wire, kind) {
@@ -771,6 +794,7 @@
     panelGrip(p);
     if (window.ResizeObserver) { p._ro = new ResizeObserver(() => { if (!PPOS) panelRoom(p.offsetHeight); }); p._ro.observe(p); }
     placePanel(p);
+    stepRanges(p);
     if (wire) wire(p);
     if (wasMin) { p.classList.add('min'); const mb = $('[data-min]', p); if (mb) { mb.textContent = '▢'; mb.setAttribute('aria-label', 'Open'); } placePanel(p); }
     return p;

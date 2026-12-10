@@ -284,3 +284,10 @@ span[data-part] { display: inline-block; }
 .selbox.group { outline: 1.5px dashed #8f73d1; pointer-events: auto; cursor: move; background: rgba(143,115,209,.05); touch-action: none; }
 .marq { position: fixed; z-index: 24; border: 1.5px solid #8f73d1; background: rgba(143,115,209,.14); pointer-events: none; border-radius: 3px; }
 .ctxN { align-self: center; font-size: 11px; font-weight: 600; padding: 0 8px 0 6px; color: #7a5cc2; white-space: nowrap; }
+
+/* ---------- slider arrows (v4.4) ---------- */
+.rstep { display: flex; align-items: center; gap: 6px; width: 100%; }
+.rstep input[type="range"] { flex: 1; min-width: 0; margin: 0; }
+.rarrow { flex: none; width: 30px; height: 30px; border-radius: 50%; border: 0; background: #f4effc; color: #7a5cc2; font-size: 20px; line-height: 1; font-weight: 700; padding: 0; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+.rarrow:active { background: #2a2233; color: #fff; }
+.rval { flex: none; min-width: 38px; text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; color: #6b5f80; }
