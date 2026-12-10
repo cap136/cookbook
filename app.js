@@ -1,6 +1,7 @@
 /* Home Hub Cookbooks – reader + scrapbook editor (cap136/cookbook)
    Shared link:   ?b=BOOK_ID&t=SHARE_KEY        → read-only (with its decorations)
    Owner (you):   open from Home Hub (✨ Scrapbook) – the app key is kept on this device only.
+   v3.6: edit boxes can be dragged anywhere (⠿ bar), shrunk (▁) or docked again (double-tap the bar); the page scrolls above a docked box.
    v3.5: tap off the photo (or close the panel, or leave the page) and the crop saves right away.
    v3.4: ✂️ Crop & zoom – the cover photo, recipe photos and photos you added: drag to move, pinch/slider to zoom, frame shape, fill or whole photo. Saved with the book's decorations in Home Hub; the original picture isn't changed.
    v3.3: tap a book, section or recipe title (or the book emoji) in Decorate → Rename saves to the Home Hub sheet.
@@ -312,13 +313,48 @@
     root.appendChild(t);
     t.addEventListener('click', e => { const b = e.target.closest('[data-tool]'); if (b) openTool(b.dataset.tool); });
   }
-  function closePanel() { if (CROP) { const e = CROP.T.el(); if (e) e.classList.remove('cropping'); CROP = null; flushSaves(); } const p = $('.panel'); if (p) p.remove(); }
+  function closePanel() { if (CROP) { const e = CROP.T.el(); if (e) e.classList.remove('cropping'); CROP = null; flushSaves(); } const p = $('.panel'); if (p) { if (p._ro) p._ro.disconnect(); p.remove(); } panelRoom(0); }
+  /* room under the page for a docked box, so you can scroll everything above it */
+  const panelRoom = h => document.documentElement.style.setProperty('--panelH', Math.round(h) + 'px');
+  /* where you last dragged the box (remembered on this device); null = docked at the bottom */
+  let PPOS = null; try { PPOS = JSON.parse(localStorage.getItem('cb.panelPos') || 'null'); } catch (e) {}
+  const keepPos = () => { try { PPOS ? localStorage.setItem('cb.panelPos', JSON.stringify(PPOS)) : localStorage.removeItem('cb.panelPos'); } catch (e) {} };
+  function placePanel(p) {
+    if (!PPOS) { p.classList.remove('float'); p.style.left = p.style.top = ''; panelRoom(p.classList.contains('min') ? p.offsetHeight : p.offsetHeight); return; }
+    p.classList.add('float'); panelRoom(0);
+    const w = p.offsetWidth, h = p.offsetHeight, x = Math.max(4, Math.min(innerWidth - w - 4, PPOS.x)), y = Math.max(4, Math.min(innerHeight - Math.min(h, 60) - 4, PPOS.y));
+    p.style.left = x + 'px'; p.style.top = y + 'px';
+  }
+  function panelGrip(p) {
+    const bar = $('h3', p); let g = null, lastTap = 0;
+    bar.addEventListener('pointerdown', e => {
+      if (e.target.closest('button')) return;
+      e.preventDefault(); const r = p.getBoundingClientRect();
+      g = { dx: e.clientX - r.left, dy: e.clientY - r.top, moved: false }; bar.setPointerCapture(e.pointerId);
+    });
+    bar.addEventListener('pointermove', e => {
+      if (!g) return; e.preventDefault();
+      if (!g.moved && !PPOS) { const r = p.getBoundingClientRect(); PPOS = { x: r.left, y: r.top }; }
+      g.moved = true; PPOS = { x: e.clientX - g.dx, y: e.clientY - g.dy }; placePanel(p);
+    });
+    const end = () => { if (!g) return; const moved = g.moved; g = null;
+      if (moved) return keepPos();
+      const now = Date.now(); if (now - lastTap < 350) { PPOS = null; keepPos(); placePanel(p); } lastTap = now; };
+    bar.addEventListener('pointerup', end); bar.addEventListener('pointercancel', end);
+    bar.addEventListener('dblclick', e => { if (!e.target.closest('button')) { PPOS = null; keepPos(); placePanel(p); } });
+  }
   function panel(title, html, wire) {
     closePanel();
     const p = document.createElement('div'); p.className = 'panel';
-    p.innerHTML = `<h3>${title}<button type="button" class="x" data-x="1" aria-label="Close">✕</button></h3>${html}`;
+    p.innerHTML = `<h3 title="Drag to move · double-tap to dock"><span class="pgrip" aria-hidden="true">⠿</span><span class="pt">${title}</span><span class="pbtns"><button type="button" class="x pmin" data-min="1" aria-label="Shrink">▁</button><button type="button" class="x" data-x="1" aria-label="Close">✕</button></span></h3><div class="pbody">${html}</div>`;
     document.body.appendChild(p);
-    p.addEventListener('click', e => { if (e.target.closest('[data-x]')) closePanel(); });
+    p.addEventListener('click', e => {
+      if (e.target.closest('[data-x]')) return closePanel();
+      if (e.target.closest('[data-min]')) { const m = p.classList.toggle('min'); $('[data-min]', p).textContent = m ? '▢' : '▁'; $('[data-min]', p).setAttribute('aria-label', m ? 'Open' : 'Shrink'); placePanel(p); }
+    });
+    panelGrip(p);
+    if (window.ResizeObserver) { p._ro = new ResizeObserver(() => { if (!PPOS) panelRoom(p.offsetHeight); }); p._ro.observe(p); }
+    placePanel(p);
     if (wire) wire(p);
     return p;
   }
@@ -467,7 +503,7 @@
   function cropPanel(T) {
     const fresh = () => ({ x: 50, y: 50, z: 1, fit: 'cover', ar: T.defShape });
     const c = Object.assign(fresh(), T.get() || {}), el0 = T.el(); if (!el0) return;
-    const p = panel('✂️ Crop &amp; zoom', `<p class="small">Drag the photo on the page to move it. Pinch (or the slider) to zoom. Tap anywhere off the photo when you’re done – it saves. Your original picture isn’t changed.</p>
+    const p = panel('✂️ Crop &amp; zoom', `<p class="small">Drag the photo on the page to move it. Pinch (or the slider) to zoom. Tap anywhere off the photo when you’re done – it saves. Box in the way? Drag its ⠿ bar or tap ▁. Your original picture isn’t changed.</p>
       <h4>Show</h4><div class="opts"><button type="button" class="opt" data-fit="cover">Fill the frame</button><button type="button" class="opt" data-fit="contain">Whole photo</button></div>
       <h4>Frame shape</h4><div class="opts">${SHAPES.map(([k, l]) => `<button type="button" class="opt" data-ar="${k}">${l}</button>`).join('')}</div>
       <h4>Zoom</h4><input type="range" id="cz" min="1" max="4" step="0.01">

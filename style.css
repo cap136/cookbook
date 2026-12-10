@@ -183,3 +183,19 @@ a.ghost { text-decoration: none; display: inline-block; }
 .paper.cover .cimg.fixed { width: min(76%, calc(42vh * var(--ar))); }
 .cropping { outline: 3px dashed #8f73d1 !important; outline-offset: 4px; touch-action: none; cursor: grab; }
 .paper[data-hide~="photo"] [data-part="photo"] { display: none !important; }
+
+/* movable edit box (v3.6): drag the ⠿ bar, ▁ shrinks it, double-tap the bar to dock it back at the bottom */
+.bkPage { padding-bottom: calc(90px + var(--panelH, 0px)); }
+.panel h3 { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; gap: 8px; margin: -6px -4px 10px; padding: 4px; }
+.panel h3:active { cursor: grabbing; }
+.panel .pgrip { font-size: 18px; opacity: .4; flex: none; }
+.panel .pt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.panel .pbtns { display: flex; gap: 6px; flex: none; }
+.panel .pmin { font-size: 13px; }
+.panel.min { max-height: none !important; overflow: hidden; }
+.panel.min .pbody { display: none; }
+.panel.min h3 { margin-bottom: -4px; }
+.panel.float { left: auto; right: auto; bottom: auto; width: min(420px, calc(100vw - 8px)); border-radius: 18px; box-shadow: 0 12px 34px rgba(0,0,0,.4); padding-bottom: 16px; }
+.panel.float.adj, .panel.float { max-height: 70vh; }
+.panel.float.min { max-height: none; }
+@media print { .bkPage { padding-bottom: 0 !important; } }
