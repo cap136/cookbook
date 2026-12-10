@@ -1,6 +1,8 @@
 /* Home Hub Cookbooks – reader + scrapbook editor (cap136/cookbook)
    Shared link:   ?b=BOOK_ID&t=SHARE_KEY        → read-only (with its decorations)
    Owner (you):   open from Home Hub (✨ Scrapbook) – the app key is kept on this device only.
+   v4.5: width and height adjust separately on everything – side dots on every item and built-in part, Width / Height sliders (with ‹ ›)
+         in every edit box. Stickers, words and cut-outs stretch; notes keep their text size; photos change frame shape instead of squishing.
    v4.4: every slider in an edit box has ‹ › arrow buttons (one exact step per tap, hold to keep going) and shows its number.
    v4.3: pick several – drag a box on empty page (computer) or press-and-hold empty page then drag (phone); Shift/Ctrl/⌘-click adds or removes;
          drag any picked item to move them all; toolbar: Color for all, Line up, Copy, Delete; Ctrl/⌘+A picks everything on the page.
@@ -36,9 +38,10 @@
   const SHAPES = [['auto', 'As taken', 0], ['wide', 'Wide', 16 / 9], ['land', 'Landscape', 4 / 3], ['square', 'Square', 1], ['tall', 'Tall', 3 / 4]];
   const shapeOf = k => SHAPES.find(s => s[0] === k) || SHAPES[0];
   const cnum = (v, d, lo, hi) => (v === '' || v == null || !isFinite(+v)) ? d : Math.max(lo, Math.min(hi, +v));
-  function cropVars(c, defShape) { c = c || {}; const ar = shapeOf(c.ar || defShape)[2];
+  const arOf = (c, defShape) => (c && c.ar === 'custom' && +c.arv) ? +c.arv : shapeOf((c || {}).ar || defShape)[2];
+  function cropVars(c, defShape) { c = c || {}; const ar = arOf(c, defShape);
     return `--cx:${cnum(c.x, 50, 0, 100)}%;--cy:${cnum(c.y, 50, 0, 100)}%;--z:${cnum(c.z, 1, 1, 5)};--fit:${c.fit === 'contain' ? 'contain' : 'cover'};${ar ? `--ar:${+ar.toFixed(4)};` : ''}`; }
-  const cropCls = (c, defShape) => 'cropbox' + (shapeOf((c || {}).ar || defShape)[2] ? ' fixed' : '') + ((c || {}).fit === 'contain' ? ' fit' : '');
+  const cropCls = (c, defShape) => 'cropbox' + (arOf(c, defShape) ? ' fixed' : '') + ((c || {}).fit === 'contain' ? ' fit' : '');
   const cropImg = (src, c, cls, attrs, defShape, keepBroken) => `<div class="${cropCls(c, defShape)} ${cls}" ${attrs || ''} style="${cropVars(c, defShape)}"><img src="${esc(pic(src))}" alt="" referrerpolicy="no-referrer"${keepBroken ? '' : ' onerror="this.parentNode.remove()"'}></div>`;
 
   /* ---------- icons (v4) ---------- */
@@ -252,11 +255,15 @@
   function partPanel(pk, part) {
     const paper = root.querySelector(`.paper[data-pk="${CSS.escape(pk)}"]`), look = pageData(pk).look, th = pageData('book'), isPic = part === 'cover' || part === 'photo';
     panel('✏️ ' + (PART_NAMES[part] || part).replace(/^./, c => c.toUpperCase()), `<p class="small">This comes with the page. Drag it to move it, pull a corner dot to resize, the bottom handle to turn${renameKind(pk, part) ? ', or tap it again to retype it' : ''}.</p>
+      <h4>Size</h4><input type="range" id="psR" min="20" max="400" step="1" value="${Math.round((+(partPosOr(pk, part).s) || 1) * 100)}">
+      <h4>Width</h4><input type="range" id="pxR" min="10" max="400" step="1" value="${Math.round((+(partPosOr(pk, part).sx) || 1) * 100)}">
+      <h4>Height</h4><input type="range" id="pyR" min="10" max="400" step="1" value="${Math.round((+(partPosOr(pk, part).sy) || 1) * 100)}">
       ${renameHtml(pk, part)}${isPic ? '<div class="row2" style="margin-top:0"><button type="button" class="pri" id="crop">✂️ Crop &amp; zoom</button></div>' : ''}
       <div class="row2"><button type="button" class="ghost" id="rs0">Put it back where it was</button><button type="button" class="ghost" id="h1">🙈 Hide on this page</button>${part === 'emoji' || part === 'label' ? `<button type="button" class="ghost" id="hA">🙈 Hide on every page</button>` : ''}</div>`, p => {
       if ($('#crop', p)) $('#crop', p).onclick = () => cropPanel(part === 'cover' ? coverTarget() : heroTarget(pk));
       if ($('#rnS', p)) $('#rnS', p).onclick = () => doRename(pk, part, $('#rnV', p).value, $('#rnSt', p));
       if ($('#rnV', p)) { $('#rnV', p).onkeydown = e => { if (e.key === 'Enter') $('#rnS', p).click(); }; }
+      [['#psR', 's'], ['#pxR', 'sx'], ['#pyR', 'sy']].forEach(([id, k]) => { const r = $(id, p); if (r) r.oninput = () => { partPos(pk, part)[k] = +r.value / 100; applyParts(paper); if (sel) placeSel(); save(pk); }; });
       $('#rs0', p).onclick = () => { if (look.pos) delete look.pos[part]; applyParts(paper); save(pk); closePanel(); if (sel) markSel(); };
       $('#h1', p).onclick = () => { look.hide = [...new Set((look.hide || []).concat(part))]; paper.dataset.hide = hiddenParts(pk).join(' '); save(pk); closePanel(); };
       if ($('#hA', p)) $('#hA', p).onclick = () => { th.hideAll = [...new Set((th.hideAll || []).concat(part))]; THEME = themeOf(th); save('book'); closePanel(); const at = cur; renderBook(at); };
@@ -308,7 +315,7 @@
   }
   function itemHtml(it) {
     const v = esc(it.v), st = `--x:${+it.x || 0};--y:${+it.y || 0};--w:${+it.w || 20};--r:${+it.r || 0};${it.c ? `--c:${esc(it.c)};` : ''}${it.f && (it.t === 'x' || it.t === 'n') ? `--f:'${esc(it.f)}';` : ''}`
-      + `${it.op != null && +it.op < 1 ? `opacity:${+it.op};` : ''}${it.fl ? '--fl:-1;' : ''}${it.fc ? `--fc:${esc(it.fc)};` : ''}${it.sh === 1 ? 'filter:drop-shadow(0 3px 5px rgba(0,0,0,.25));' : it.sh === 2 ? 'filter:drop-shadow(0 8px 14px rgba(0,0,0,.45));' : ''}`
+      + `${it.sx && +it.sx !== 1 ? `--sx:${+it.sx};` : ''}${it.sy && +it.sy !== 1 ? `--sy:${+it.sy};` : ''}${it.t === 'n' && it.fw ? `--fw:${+it.fw};` : ''}${it.t === 'n' && it.h ? `--h:${+it.h};box-sizing:border-box;` : ''}${it.op != null && +it.op < 1 ? `opacity:${+it.op};` : ''}${it.fl ? '--fl:-1;' : ''}${it.fc ? `--fc:${esc(it.fc)};` : ''}${it.sh === 1 ? 'filter:drop-shadow(0 3px 5px rgba(0,0,0,.25));' : it.sh === 2 ? 'filter:drop-shadow(0 8px 14px rgba(0,0,0,.45));' : ''}`
       + (it.t === 'x' || it.t === 'n' ? textLook(it) : '');
     const xc = it.sh === 0 ? ' nosh' : '';
     if (it.t === 's') return `<div class="dk s${xc}" style="${st}">${v}</div>`;
@@ -351,14 +358,15 @@
   /* ---------- Canva-style editing (v4) ----------
      sel = { pk, n } for something you added, or { pk, part } for a built-in part (title, book emoji, cover/recipe photo …).
      Built-in parts move with look.pos[part] = { x, y (% of page width), s (size), r (turn) } so they stay linked to Home Hub. */
+  const partPosOr = (pk, part) => ((pageData(pk).look.pos || {})[part]) || {};
   const partPos = (pk, part) => { const L = pageData(pk).look; L.pos = L.pos || {}; return (L.pos[part] = L.pos[part] || { x: 0, y: 0, s: 1, r: 0 }); };
-  const movedPos = p => p && (+p.x || +p.y || +p.r || (p.s != null && +p.s !== 1));
+  const movedPos = p => p && (+p.x || +p.y || +p.r || (p.s != null && +p.s !== 1) || (p.sx != null && +p.sx !== 1) || (p.sy != null && +p.sy !== 1));
   function applyParts(paper) {
     const pk = paper.dataset.pk, pos = ((DECO[pk] || {}).look || {}).pos || {};
     paper.querySelectorAll('[data-part]').forEach(el => {
       const p = pos[el.dataset.part];
-      if (movedPos(p)) { el.dataset.moved = '1'; el.style.setProperty('--tx', +p.x || 0); el.style.setProperty('--ty', +p.y || 0); el.style.setProperty('--ts', p.s != null ? +p.s : 1); el.style.setProperty('--tr', +p.r || 0); }
-      else if (el.dataset.moved) { delete el.dataset.moved; ['--tx', '--ty', '--ts', '--tr'].forEach(v => el.style.removeProperty(v)); }
+      if (movedPos(p)) { el.dataset.moved = '1'; el.style.setProperty('--tx', +p.x || 0); el.style.setProperty('--ty', +p.y || 0); el.style.setProperty('--ts', p.s != null ? +p.s : 1); el.style.setProperty('--tr', +p.r || 0); el.style.setProperty('--tsx', +p.sx || 1); el.style.setProperty('--tsy', +p.sy || 1); }
+      else if (el.dataset.moved) { delete el.dataset.moved; ['--tx', '--ty', '--ts', '--tr', '--tsx', '--tsy'].forEach(v => el.style.removeProperty(v)); }
     });
   }
   function selTarget() {
@@ -370,10 +378,11 @@
   /* the box being edited, in page pixels before turning */
   function boxOf(t) {
     const el = t.el;
-    if (!sel.part) return { l: el.offsetLeft, tp: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight, r: +(selItem() || {}).r || 0 };
+    if (!sel.part) { const it = selItem() || {}, sx = +it.sx || 1, sy = +it.sy || 1, w = el.offsetWidth, h = el.offsetHeight;
+      return { l: el.offsetLeft + w * (1 - sx) / 2, tp: el.offsetTop + h * (1 - sy) / 2, w: w * sx, h: h * sy, r: +it.r || 0 }; }
     let l = 0, tp = 0, e = el; while (e && e !== t.paper) { l += e.offsetLeft; tp += e.offsetTop; e = e.offsetParent; }
-    const p = (pageData(sel.pk).look.pos || {})[sel.part] || {}, s = p.s != null ? +p.s : 1, pw = t.paper.clientWidth, w = el.offsetWidth, h = el.offsetHeight;
-    return { l: l + (+p.x || 0) * pw / 100 + w * (1 - s) / 2, tp: tp + (+p.y || 0) * pw / 100 + h * (1 - s) / 2, w: w * s, h: h * s, r: +p.r || 0 };
+    const p = (pageData(sel.pk).look.pos || {})[sel.part] || {}, s = p.s != null ? +p.s : 1, kx = s * (+p.sx || 1), ky = s * (+p.sy || 1), pw = t.paper.clientWidth, w = el.offsetWidth, h = el.offsetHeight;
+    return { l: l + (+p.x || 0) * pw / 100 + w * (1 - kx) / 2, tp: tp + (+p.y || 0) * pw / 100 + h * (1 - ky) / 2, w: w * kx, h: h * ky, r: +p.r || 0 };
   }
   function select(pk, n) { sel = { pk, n }; markSel(); }
   function deselect() { sel = null; if (MS) clearMulti(); if (!root) return; root.querySelectorAll('.selbox').forEach(b => b.remove()); root.querySelectorAll('.dk.sel').forEach(e => e.classList.remove('sel')); hideCtx(); }
@@ -385,7 +394,7 @@
     if (it) t.el.classList.add('sel');
     const b = document.createElement('div'); b.className = 'selbox' + (K.line ? ' isline' : '');
     b.innerHTML = (K.line ? '' : ['nw', 'ne', 'sw', 'se'].map(c => `<i class="hd c ${c}" data-h="sc"></i>`).join(''))
-      + (it && (it.t === 'h' || it.t === 't') ? '<i class="hd side e" data-h="sx"></i>' + (K.line ? '' : '<i class="hd side s" data-h="sy"></i>') : '')
+      + '<i class="hd side e" data-h="sx" title="Width"></i>' + (K.line ? '' : '<i class="hd side s" data-h="sy" title="Height"></i>')
       + `<i class="hd ro" data-h="ro" title="Turn">${icon('rotate')}</i>`;
     $('.deco', t.paper).appendChild(b); placeSel(); showCtx();
   }
@@ -586,6 +595,43 @@
     e.preventDefault(); const paper = paperOf(MS.pk), pw = paper.clientWidth, st = (e.shiftKey ? 3 : .5) * pw / 100;
     MS.list.forEach(r => shiftRef(MS.pk, r, mv[0] * st, mv[1] * st, pw)); drawDeco(paper); save(MS.pk);
   }, true);
+  /* ---------- width / height on their own (v4.5) ---------- */
+  function redrawOne(paper, n) {
+    const it = DECO[paper.dataset.pk].items[n], old = paper.querySelector(`.dk[data-n="${n}"]`); if (!old || !it) return null;
+    const tmp = document.createElement('div'); tmp.innerHTML = itemHtml(it).replace('<div class="dk', `<div data-n="${n}" class="dk`);
+    const nu = tmp.firstElementChild; ['sel', 'msel', 'typing'].forEach(c => { if (old.classList.contains(c)) nu.classList.add(c); }); old.replaceWith(nu); return nu;
+  }
+  /* real size on the page in px (after stretching) */
+  function itemSize(paper, n) { const it = DECO[paper.dataset.pk].items[n], el = paper.querySelector(`.dk[data-n="${n}"]`); if (!el) return { w: 0, h: 0 };
+    return { w: el.offsetWidth * (+it.sx || 1), h: el.offsetHeight * (+it.sy || 1) }; }
+  /* set width W and/or height H (px); each kind does what looks right */
+  function setItemSize(pk, n, W, H) {
+    const paper = paperOf(pk), it = DECO[pk].items[n], pw = paper.clientWidth; let el = paper.querySelector(`.dk[data-n="${n}"]`); if (!el) return null;
+    const T = it.t, curH = el.offsetHeight * (+it.sy || 1);
+    if (T === 's' || T === 'x' || T === 'c') {
+      if (W != null) it.sx = +clamp(W / el.offsetWidth, .1, 10).toFixed(3); if (H != null) it.sy = +clamp(H / el.offsetHeight, .1, 10).toFixed(3);
+    } else if (T === 'h' || T === 't') {
+      if (W != null) { it.w = +clamp(W / pw * 100, 1, 200).toFixed(2); if (H == null) it.h = +(curH / (it.w * pw / 100)).toFixed(4); }
+      if (H != null) it.h = +(Math.max(2, H) / (it.w * pw / 100)).toFixed(4);
+    } else if (T === 'n') {
+      if (W != null) { if (it.fw == null) it.fw = it.w; it.w = +clamp(W / pw * 100, 4, 200).toFixed(2); }
+      it.h = +((H != null ? H : curH) / (it.w * pw / 100)).toFixed(4);
+    } else if (T === 'p') {
+      if (W != null) { it.w = +clamp(W / pw * 100, 4, 200).toFixed(2); el = redrawOne(paper, n); }
+      const target = H != null ? H : curH, cb = el.querySelector('.cropbox');
+      if (cb) { const ih = cb.offsetHeight + (target - el.offsetHeight); it.crop = Object.assign({}, it.crop || {}, { ar: 'custom', arv: +(cb.offsetWidth / Math.max(8, ih)).toFixed(4) }); }
+    }
+    return redrawOne(paper, n);
+  }
+  /* Width / Height sliders (shown in % of the page width) */
+  const sizeHtml = () => `<h4>Width</h4><input type="range" id="wR" min="1" max="150" step="0.5" value="10"><h4>Height</h4><input type="range" id="hR" min="1" max="150" step="0.5" value="10">`;
+  function wireSize(p, pk, n) {
+    const paper = paperOf(pk), wR = $('#wR', p), hR = $('#hR', p); if (!wR || !hR) return () => {};
+    const sync = () => { const pw = paper.clientWidth, z = itemSize(paper, n); [[wR, z.w], [hR, z.h]].forEach(([r, v]) => { if (document.activeElement === r) return; r.value = (v / pw * 100).toFixed(1); r.dispatchEvent(new Event('sync')); }); };
+    wR.oninput = () => { setItemSize(pk, n, +wR.value * paper.clientWidth / 100, null); select(pk, n); save(pk); };
+    hR.oninput = () => { setItemSize(pk, n, null, +hR.value * paper.clientWidth / 100); select(pk, n); save(pk); };
+    sync(); return sync;
+  }
   /* the open box switches to the newly tapped thing, keeping the same kind of view when it fits */
   function followPanel(ns) {
     const kind = EDITING;
@@ -662,17 +708,19 @@
     if (d.mode === 'sc') {
       const k = Math.hypot(e.clientX - d.cx, e.clientY - d.cy) / d.d0;
       if (sel.part) tg.s = +clamp((d.st.s != null ? d.st.s : 1) * k, .2, 6).toFixed(3);
-      else { const w = clamp(d.st.w * k, 3, 160), hp = d.b.h / d.pw * 100; tg.w = +w.toFixed(2); tg.x = +(d.st.x + (d.st.w - w) / 2).toFixed(2); tg.y = +(d.st.y + hp * (1 - w / d.st.w) / 2).toFixed(2); }
+      else { const w = clamp(d.st.w * k, 3, 160), hp = d.t.el.offsetHeight / d.pw * 100 * (d.st.w / (+tg.w || d.st.w)); tg.w = +w.toFixed(2); if (d.st.fw != null) tg.fw = +(d.st.fw * w / d.st.w).toFixed(2);
+        tg.x = +(d.st.x + (d.st.w - w) / 2).toFixed(2); tg.y = +(d.st.y + hp * (1 - w / d.st.w) / 2).toFixed(2); }
     }
     if (d.mode === 'ro') {
       let r = Math.atan2(e.clientY - d.cy, e.clientX - d.cx) * 180 / Math.PI - 90; r = ((r % 360) + 540) % 360 - 180;
       [-180, -90, 0, 90, 180].forEach(s => { if (Math.abs(r - s) < 5) r = s; }); tg.r = Math.round(r);
     }
     if (d.mode === 'sx' || d.mode === 'sy') {
-      const a = (+d.st.r || 0) * Math.PI / 180, lx = dx * Math.cos(a) + dy * Math.sin(a), ly = -dx * Math.sin(a) + dy * Math.cos(a);
-      const h0 = d.st.h != null ? +d.st.h : (d.st.t === 't' ? .2 : 1);
-      if (d.mode === 'sx') { const w = clamp(d.st.w + lx / d.pw * 100, 2, 160); tg.w = +w.toFixed(2); tg.h = +(h0 * d.st.w / w).toFixed(4); }
-      else tg.h = +Math.max(.01, (d.b.h + ly) / (d.st.w / 100 * d.pw)).toFixed(4);
+      const a = (+d.b.r || 0) * Math.PI / 180, lx = dx * Math.cos(a) + dy * Math.sin(a), ly = -dx * Math.sin(a) + dy * Math.cos(a);
+      const W = d.mode === 'sx' ? Math.max(6, d.b.w + lx) : null, H = d.mode === 'sy' ? Math.max(4, d.b.h + ly) : null;
+      if (sel.part) { const el = d.t.el, s0 = d.st.s != null ? +d.st.s : 1;
+        if (W) tg.sx = +clamp(W / (el.offsetWidth * s0), .1, 10).toFixed(3); if (H) tg.sy = +clamp(H / (el.offsetHeight * s0), .1, 10).toFixed(3); }
+      else { const nu = setItemSize(sel.pk, sel.n, W, H); if (nu) d.t.el = nu; placeSel(); return; }
     }
     if (sel.part) applyParts(paper);
     else ['x', 'y', 'w', 'r', 'h'].forEach(k => { if (tg[k] != null) d.t.el.style.setProperty('--' + k, tg[k]); });
@@ -690,7 +738,7 @@
     if (it && it.t !== 'x' && it.t !== 'n') return editItem(sel.pk, sel.n);
     editText();
   });
-  window.addEventListener('resize', () => requestAnimationFrame(() => { placeSel(); placeGroup(); }));
+  window.addEventListener('resize', () => requestAnimationFrame(() => { placeSel(); placeGroup(); const pn = $('.panel'); if (pn) placePanel(pn); }));
   document.addEventListener('scroll', () => placeCtx(), true);
 
   /* ---------- undo / redo ---------- */
@@ -734,10 +782,10 @@
   let PPOS = null; try { PPOS = JSON.parse(localStorage.getItem('cb.panelPos') || 'null'); } catch (e) {}
   const keepPos = () => { try { PPOS ? localStorage.setItem('cb.panelPos', JSON.stringify(PPOS)) : localStorage.removeItem('cb.panelPos'); } catch (e) {} };
   function placePanel(p) {
-    if (!PPOS) { p.classList.remove('float'); p.style.left = p.style.top = ''; panelRoom(p.classList.contains('min') ? p.offsetHeight : p.offsetHeight); return; }
+    if (!PPOS) { p.classList.remove('float'); p.style.left = p.style.top = p.style.maxHeight = ''; panelRoom(p.classList.contains('min') ? p.offsetHeight : p.offsetHeight); return; }
     p.classList.add('float'); panelRoom(0);
     const w = p.offsetWidth, h = p.offsetHeight, x = Math.max(4, Math.min(innerWidth - w - 4, PPOS.x)), y = Math.max(4, Math.min(innerHeight - Math.min(h, 60) - 4, PPOS.y));
-    p.style.left = x + 'px'; p.style.top = y + 'px';
+    p.style.left = x + 'px'; p.style.top = y + 'px'; p.style.maxHeight = p.classList.contains('min') ? '' : Math.max(160, innerHeight - y - 8) + 'px'; /* never runs off the bottom of the screen */
   }
   function panelGrip(p) {
     const bar = $('h3', p); let g = null, lastTap = 0;
@@ -758,7 +806,7 @@
     bar.addEventListener('dblclick', e => { if (!e.target.closest('button')) { PPOS = null; keepPos(); placePanel(p); } });
   }
   /* ‹ › arrows + number on every slider: one exact step per tap, hold to repeat */
-  const RANGE_UNIT = { roR: '°', opR: '%' };
+  const RANGE_UNIT = { roR: '°', opR: '%', psR: '%', pxR: '%', pyR: '%' };
   function stepRanges(p) {
     p.querySelectorAll('input[type="range"]').forEach(r => {
       if (r.closest('.rstep')) return;
@@ -767,7 +815,7 @@
       box.insertAdjacentHTML('beforeend', '<button type="button" class="rarrow" data-dir="1" aria-label="More">›</button><span class="rval"></span>');
       if (r.style.flex) { box.style.flex = r.style.flex; r.style.flex = ''; }
       const out = $('.rval', box), show = () => { const v = +r.value, st = +r.step || 1; out.textContent = (st < 1 ? v.toFixed(st < .1 ? 2 : 1) : Math.round(v)) + (RANGE_UNIT[r.id] || ''); };
-      show(); r.addEventListener('input', show);
+      show(); r.addEventListener('input', show); r.addEventListener('sync', show);
       const bump = dir => { const st = +r.step || 1, mn = r.min === '' ? 0 : +r.min, mx = r.max === '' ? 100 : +r.max;
         const v = Math.max(mn, Math.min(mx, +(+r.value + dir * st).toFixed(4))); if (v === +r.value) return; r.value = v;
         r.dispatchEvent(new Event('input', { bubbles: true })); r.dispatchEvent(new Event('change', { bubbles: true })); };
@@ -952,12 +1000,14 @@
       <div class="opts" style="margin-top:10px">${it.t !== 'x' && it.t !== 'n' ? `<button type="button" class="opt${it.fl ? ' on' : ''}" id="flip">Flip</button>` : ''}
         ${[[undefined, 'Usual shadow'], [0, 'No shadow'], [1, 'Soft shadow'], [2, 'Strong shadow']].map(([v, l]) => `<button type="button" class="opt${it.sh === v ? ' on' : ''}" data-shd="${v == null ? '' : v}">${l}</button>`).join('')}</div>
       <h4>Line up on the page</h4><div class="opts">${[['l', 'Left'], ['c', 'Center'], ['r', 'Right'], ['t', 'Top'], ['m', 'Middle'], ['b', 'Bottom']].map(([k, l]) => `<button type="button" class="opt" data-lineup="${k}">${l}</button>`).join('')}</div>
-      <h4>${it.t === 'x' || it.t === 'n' ? 'Text size' : 'Size'}</h4><input type="range" id="szR" min="4" max="120" step="1" value="${Math.round(+it.w || 20)}">
-      ${it.t === 't' ? `<h4>Thickness</h4><input type="range" id="thR" min="6" max="70" step="1" value="${Math.round((it.h != null ? +it.h : .2) * 100)}">` : ''}
+      <h4>${it.t === 'x' || it.t === 'n' ? 'Text size' : 'Size (both ways)'}</h4><input type="range" id="szR" min="4" max="120" step="1" value="${Math.round(+it.w || 20)}">
+      ${(SHAPE_KINDS[it.k] || {}).line && it.t === 'h' ? '<h4>Length</h4><input type="range" id="wR" min="1" max="150" step="0.5" value="10">' : sizeHtml()}
       <h4>Turn</h4><div class="row2" style="margin-top:0"><input type="range" id="roR" min="-180" max="180" step="1" value="${Math.round(+it.r || 0)}" style="flex:1"><button type="button" class="ghost" id="ro0">Straight</button></div>
       <div class="row2"><button type="button" class="pri" id="sv">Done</button><button type="button" class="ghost" id="dup">Copy</button><button type="button" class="ghost" id="back">To back</button><button type="button" class="ghost" id="front">To front</button><button type="button" class="ghost dangerB" id="del">Delete</button></div>`;
-    const redraw = () => { drawDeco(paper); select(pk, n); save(pk); };
+    let syncWH = () => {};
+    const redraw = () => { drawDeco(paper); select(pk, n); save(pk); syncWH(); };
     panel(NAMES[it.t], body, p => {
+      syncWH = wireSize(p, pk, n);
       p.classList.add('adj');
       p.addEventListener('click', e => {
         const on = (sel2, el) => p.querySelectorAll(sel2).forEach(x => x.classList.toggle('on', x === el));
@@ -991,7 +1041,7 @@
       if ($('#toCut', p)) $('#toCut', p).onclick = () => cutter(it.v, (cut, ar) => { it.was = { f: it.f, cap: it.cap, crop: it.crop }; it.t = 'c'; it.cut = cut; it.ar = ar; it.o = 2; it.c = '#ffffff'; delete it.f; delete it.cap; delete it.crop; redraw(); editItem(pk, n); });
       if ($('#reCut', p)) $('#reCut', p).onclick = () => cutter(it.v, (cut, ar) => { it.cut = cut; it.ar = ar; redraw(); editItem(pk, n); }, it.cut);
       if ($('#unCut', p)) $('#unCut', p).onclick = () => { Object.assign(it, it.was || {}); it.t = 'p'; ['cut', 'ar', 'o', 'c', 'was'].forEach(k => delete it[k]); redraw(); editItem(pk, n); };
-      $('#szR', p).oninput = e => { it.w = +e.target.value; redraw(); };
+      $('#szR', p).oninput = e => { const k = +e.target.value / (+it.w || 20); if (it.fw != null) it.fw = +(it.fw * k).toFixed(2); it.w = +e.target.value; redraw(); };
       if ($('#thR', p)) $('#thR', p).oninput = e => { it.h = +e.target.value / 100; redraw(); };
       $('#roR', p).oninput = e => { it.r = +e.target.value; redraw(); };
       $('#ro0', p).onclick = () => { it.r = 0; $('#roR', p).value = 0; redraw(); };
