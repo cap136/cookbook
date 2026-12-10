@@ -1,6 +1,7 @@
 /* Home Hub Cookbooks – reader + scrapbook editor (cap136/cookbook)
    Shared link:   ?b=BOOK_ID&t=SHARE_KEY        → read-only (with its decorations)
    Owner (you):   open from Home Hub (✨ Scrapbook) – the app key is kept on this device only.
+   v3.7: ✂️ cut-out stickers – trace around part of a photo with your finger; it becomes a die-cut sticker with an outline (white or any color). Stored as a traced shape, so it can be re-traced or turned back into the photo.
    v3.6: edit boxes can be dragged anywhere (⠿ bar), shrunk (▁) or docked again (double-tap the bar); the page scrolls above a docked box.
    v3.5: tap off the photo (or close the panel, or leave the page) and the crop saves right away.
    v3.4: ✂️ Crop & zoom – the cover photo, recipe photos and photos you added: drag to move, pinch/slider to zoom, frame shape, fill or whole photo. Saved with the book's decorations in Home Hub; the original picture isn't changed.
@@ -231,6 +232,7 @@
     if (it.t === 's') return `<div class="dk s" style="${st}">${v}</div>`;
     if (it.t === 't') return `<div class="dk t" style="${st}--h:${it.h != null ? +it.h : .2};"><div class="tb tp-${esc(it.p || 'plain')}"></div></div>`;
     if (it.t === 'p') return `<div class="dk p" style="${st}"><div class="fr f-${esc(it.f || 'polaroid')}" style="position:relative">${cropImg(it.v, it.crop, '', '', 'square', true)}${it.f === 'polaroid' || !it.f ? `<div class="cap">${esc(it.cap || '')}</div>` : ''}</div></div>`;
+    if (it.t === 'c') return `<div class="dk c" style="${st}">${cutHtml(it)}</div>`;
     if (it.t === 'n') return `<div class="dk n" style="${st}">${v}</div>`;
     if (it.t === 'x') return `<div class="dk x${it.nw ? ' nw' : ''}${it.b ? ' bold' : ''}" style="${st}">${v}</div>`;
     return '';
@@ -363,8 +365,9 @@
     deselect();
     if (k === 'library') return openLibrary();
     if (k === 'sticker') return panel('😀 Stickers', Object.keys(STICKERS).map(g => `<h4>${g}</h4><div class="grid">${STICKERS[g].map(s => `<button type="button" data-s="${s}">${s}</button>`).join('')}</div>`).join('') +
-      `<h4>Any emoji</h4><div class="row2"><input type="text" id="anyE" placeholder="Type or paste an emoji" style="flex:1"><button type="button" class="pri" id="anyB">Add</button></div>`,
-      p => { p.addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (b) addItem({ t: 's', v: b.dataset.s, w: 14 }); }); $('#anyB', p).onclick = () => { const v = $('#anyE', p).value.trim(); if (v) addItem({ t: 's', v: v.slice(0, 8), w: 14 }); }; });
+      `<h4>Any emoji</h4><div class="row2"><input type="text" id="anyE" placeholder="Type or paste an emoji" style="flex:1"><button type="button" class="pri" id="anyB">Add</button></div>
+      <h4>From a photo</h4><div class="row2" style="margin-top:0"><button type="button" class="pri" id="cutLib">🧁 Cut out a photo (from my library)</button></div><p class="small">Pick a picture, trace around the part you want, and it becomes a die-cut sticker. Already have the photo on this page? Tap it → ✎ → 🧁 Make it a cut-out sticker.</p>`,
+      p => { $('#cutLib', p).onclick = () => { CUTPICK = true; openLibrary(); }; p.addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (b) addItem({ t: 's', v: b.dataset.s, w: 14 }); }); $('#anyB', p).onclick = () => { const v = $('#anyE', p).value.trim(); if (v) addItem({ t: 's', v: v.slice(0, 8), w: 14 }); }; });
     if (k === 'tape') { let pat = 'stripes', col = COLORS[0];
       return panel('🎀 Washi tape', `<h4>Pattern</h4><div class="opts">${TAPE.map(([v, l]) => `<button type="button" class="opt${v === pat ? ' on' : ''}" data-p="${v}">${l}</button>`).join('')}</div><h4>Color</h4>${swatches(COLORS, col, 'data-c')}
         <div class="row2"><button type="button" class="pri" id="addT">Add tape</button></div>`, p => {
@@ -438,16 +441,18 @@
   /* ✎ adjust anything you added: size, turn, thickness (tape), look, words – plus copy, back/front, delete */
   function editItem(pk, n) {
     const it = DECO[pk].items[n], paper = root.querySelector(`.paper[data-pk="${CSS.escape(pk)}"]`);
-    const NAMES = { s: '😀 Sticker', t: '🎀 Tape', p: '📷 Photo', n: '📝 Note', x: '🔤 Words' };
+    const NAMES = { s: '😀 Sticker', t: '🎀 Tape', p: '📷 Photo', n: '📝 Note', x: '🔤 Words', c: '✂️ Cut-out sticker' };
     let body = '';
     if (it.t === 's') body += `<h4>Sticker</h4><div class="row2" style="margin-top:0"><input type="text" id="ev" value="${esc(it.v)}" style="flex:1"><button type="button" class="ghost" id="pickS">Pick another</button></div>`;
     if (it.t === 'n' || it.t === 'x') body += `<h4>${it.t === 'n' ? 'Note' : 'Words'}</h4><textarea id="ev">${esc(it.v)}</textarea>`;
     if (it.t === 'p') body += `<h4>Frame</h4><div class="opts">${[['polaroid', 'Polaroid'], ['tape', 'Taped'], ['plain', 'Plain'], ['round', 'Circle']].map(([v, l]) => `<button type="button" class="opt${(it.f || 'polaroid') === v ? ' on' : ''}" data-fr="${v}">${l}</button>`).join('')}</div>
       <h4>Caption (polaroid)</h4><input type="text" id="ev" value="${esc(it.cap || '')}" placeholder="Caption">
-      <div class="row2"><button type="button" class="ghost" id="crop">✂️ Crop &amp; zoom</button></div>`;
+      <div class="row2"><button type="button" class="ghost" id="crop">✂️ Crop &amp; zoom</button><button type="button" class="ghost" id="toCut">🧁 Make it a cut-out sticker</button></div>`;
+    if (it.t === 'c') body += `<h4>Outline</h4><div class="opts">${OUTLINES.map(([v, l]) => `<button type="button" class="opt${(it.o == null ? 2 : +it.o) === v ? ' on' : ''}" data-ol="${v}">${l}</button>`).join('')}</div>
+      <div class="row2"><button type="button" class="ghost" id="reCut">✂️ Trace again</button>${it.was ? '<button type="button" class="ghost" id="unCut">📷 Back to the photo</button>' : ''}</div>`;
     if (it.t === 't') body += `<h4>Pattern</h4><div class="opts">${TAPE.map(([v, l]) => `<button type="button" class="opt${(it.p || 'plain') === v ? ' on' : ''}" data-p="${v}">${l}</button>`).join('')}</div>`;
     if (it.t === 'x') body += `<h4>Lettering</h4><div class="opts">${FONTS.map(([f, l]) => `<button type="button" class="opt${(it.f || 'Caveat') === f ? ' on' : ''}" data-font="${f}" style="font-family:'${f}'">${l}</button>`).join('')}</div>`;
-    if (it.t !== 's' && it.t !== 'p') body += `<h4>Color</h4>${swatches(it.t === 'n' ? NOTE_COLORS : COLORS.concat(['#ffffff']), it.c, 'data-c')}`;
+    if (it.t !== 's' && it.t !== 'p') body += `<h4>${it.t === 'c' ? 'Outline color' : 'Color'}</h4>${swatches(it.t === 'n' ? NOTE_COLORS : it.t === 'c' ? ['#ffffff'].concat(COLORS) : COLORS.concat(['#ffffff']), it.c, 'data-c')}`;
     body += `<h4>Size</h4><input type="range" id="szR" min="4" max="120" step="1" value="${Math.round(+it.w || 20)}">
       ${it.t === 't' ? `<h4>Thickness</h4><input type="range" id="thR" min="6" max="70" step="1" value="${Math.round((it.h != null ? +it.h : .2) * 100)}">` : ''}
       <h4>Turn</h4><div class="row2" style="margin-top:0"><input type="range" id="roR" min="-180" max="180" step="1" value="${Math.round(+it.r || 0)}" style="flex:1"><button type="button" class="ghost" id="ro0">Straight</button></div>
@@ -457,6 +462,7 @@
       p.classList.add('adj');
       p.addEventListener('click', e => {
         const on = (sel2, el) => p.querySelectorAll(sel2).forEach(x => x.classList.toggle('on', x === el));
+        const ol = e.target.closest('[data-ol]'); if (ol) { it.o = +ol.dataset.ol; on('[data-ol]', ol); redraw(); }
         const c = e.target.closest('[data-c]'), pt = e.target.closest('[data-p]'), fr = e.target.closest('[data-fr]'), fo = e.target.closest('[data-font]');
         if (c) { it.c = c.dataset.c; on('[data-c]', c); redraw(); }
         if (pt) { it.p = pt.dataset.p; on('[data-p]', pt); redraw(); }
@@ -467,6 +473,9 @@
       if ($('#pickS', p)) $('#pickS', p).onclick = () => panel('😀 Pick a sticker', Object.keys(STICKERS).map(g => `<h4>${g}</h4><div class="grid">${STICKERS[g].map(s => `<button type="button" data-s="${s}">${s}</button>`).join('')}</div>`).join(''),
         q2 => q2.addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (b) { it.v = b.dataset.s; redraw(); editItem(pk, n); } }));
       if ($('#crop', p)) $('#crop', p).onclick = () => cropPanel(decoTarget(pk, n));
+      if ($('#toCut', p)) $('#toCut', p).onclick = () => cutter(it.v, (cut, ar) => { it.was = { f: it.f, cap: it.cap, crop: it.crop }; it.t = 'c'; it.cut = cut; it.ar = ar; it.o = 2; it.c = '#ffffff'; delete it.f; delete it.cap; delete it.crop; redraw(); editItem(pk, n); });
+      if ($('#reCut', p)) $('#reCut', p).onclick = () => cutter(it.v, (cut, ar) => { it.cut = cut; it.ar = ar; redraw(); editItem(pk, n); }, it.cut);
+      if ($('#unCut', p)) $('#unCut', p).onclick = () => { Object.assign(it, it.was || {}); it.t = 'p'; ['cut', 'ar', 'o', 'c', 'was'].forEach(k => delete it[k]); redraw(); editItem(pk, n); };
       $('#szR', p).oninput = e => { it.w = +e.target.value; redraw(); };
       if ($('#thR', p)) $('#thR', p).oninput = e => { it.h = +e.target.value / 100; redraw(); };
       $('#roR', p).oninput = e => { it.r = +e.target.value; redraw(); };
@@ -560,6 +569,69 @@
   document.addEventListener('click', e => { if (onCrop(e)) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
   document.addEventListener('dblclick', e => { if (onCrop(e)) e.stopImmediatePropagation(); }, true);
   document.addEventListener('wheel', e => { if (!onCrop(e)) return; e.preventDefault(); CROP.c.z = CROP.c.z * (e.deltaY < 0 ? 1.08 : 1 / 1.08); CROP.sync(); }, { passive: false });
+
+  /* ---------- ✂️ cut-out stickers (v3.7) ----------
+     it.t 'c': v = picture, cut = traced shape "x,y x,y …" (0–1 across the picture), ar = shape box width/height, o = outline thickness 0–3, c = outline color */
+  const OUTLINES = [[0, 'None'], [1, 'Thin'], [2, 'Medium'], [3, 'Thick']];
+  const cutPts = s => String(s || '').trim().split(/\s+/).map(p => p.split(',').map(Number)).filter(p => p.length === 2 && isFinite(p[0]) && isFinite(p[1]));
+  function cutBox(pts) { const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), x = Math.min(...xs), y = Math.min(...ys); return { x, y, w: Math.max(.01, Math.max(...xs) - x), h: Math.max(.01, Math.max(...ys) - y) }; }
+  function outlineFilter(o, col) {
+    const w = [0, 1.5, 3, 5][o == null ? 2 : +o] || 0, c = col || '#ffffff', sh = 'drop-shadow(0 2px 3px rgba(0,0,0,.28))';
+    if (!w) return sh;
+    return [0, 45, 90, 135, 180, 225, 270, 315].map(a => `drop-shadow(${(Math.cos(a * Math.PI / 180) * w).toFixed(2)}px ${(Math.sin(a * Math.PI / 180) * w).toFixed(2)}px 0 ${c})`).join(' ') + ' ' + sh;
+  }
+  function cutHtml(it) {
+    const pts = cutPts(it.cut); if (pts.length < 3) return `<div class="cut"><img src="${esc(pic(it.v))}" alt="" referrerpolicy="no-referrer"></div>`;
+    const b = cutBox(pts), poly = pts.map(([x, y]) => `${(x * 100).toFixed(2)}% ${(y * 100).toFixed(2)}%`).join(',');
+    return `<div class="cut" style="aspect-ratio:${+(+it.ar || 1).toFixed(4)};filter:${esc(outlineFilter(it.o, it.c))}"><img src="${esc(pic(it.v))}" alt="" referrerpolicy="no-referrer" style="width:${(100 / b.w).toFixed(3)}%;left:${(-b.x / b.w * 100).toFixed(3)}%;top:${(-b.y / b.h * 100).toFixed(3)}%;clip-path:polygon(${poly});-webkit-clip-path:polygon(${poly})"></div>`;
+  }
+  /* full-screen tracer: draw around the part you want; done(cut, ar) */
+  function cutter(src, done, old) {
+    closePanel();
+    const ov = document.createElement('div'); ov.className = 'cutter';
+    ov.innerHTML = `<div class="cutTop"><b>✂️ Cut out a sticker</b><button type="button" class="ghost" data-cx="1">Cancel</button></div>
+      <p class="cutTip">Trace around the part you want with your finger (or mouse). Lift to finish – rough is fine, a little outside the edge looks best.</p>
+      <div class="cutStage"><img alt="" referrerpolicy="no-referrer"><canvas></canvas></div>
+      <div class="cutBar"><button type="button" class="ghost" id="cRe">↺ Trace again</button><button type="button" class="pri" id="cOk" disabled>✓ Make sticker</button></div>`;
+    document.body.appendChild(ov);
+    const img = $('img', ov), cv = $('canvas', ov), stage = $('.cutStage', ov), ctx = cv.getContext('2d');
+    let pts = cutPts(old), drawing = false, nat = { w: 1, h: 1 };
+    const fit = () => {
+      const r = img.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+      cv.style.left = img.offsetLeft + 'px'; cv.style.top = img.offsetTop + 'px'; cv.style.width = r.width + 'px'; cv.style.height = r.height + 'px'; cv.width = r.width * dpr; cv.height = r.height * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); draw();
+    };
+    function draw() {
+      const W = cv.clientWidth, H = cv.clientHeight; ctx.clearRect(0, 0, W, H); if (pts.length < 2) return;
+      ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x * W, y * H) : ctx.moveTo(x * W, y * H));
+      if (!drawing) { ctx.closePath(); ctx.save(); ctx.fillStyle = 'rgba(20,12,35,.6)'; ctx.beginPath(); ctx.rect(0, 0, W, H); pts.forEach(([x, y], i) => i ? ctx.lineTo(x * W, y * H) : ctx.moveTo(x * W, y * H)); ctx.closePath(); ctx.fill('evenodd'); ctx.restore();
+        ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x * W, y * H) : ctx.moveTo(x * W, y * H)); ctx.closePath(); }
+      ctx.lineJoin = ctx.lineCap = 'round'; ctx.lineWidth = 6; ctx.strokeStyle = '#fff'; ctx.stroke(); ctx.lineWidth = 2; ctx.strokeStyle = '#8f73d1'; ctx.stroke();
+    }
+    const at = e => { const r = cv.getBoundingClientRect(); return [Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), Math.max(0, Math.min(1, (e.clientY - r.top) / r.height))]; };
+    cv.addEventListener('pointerdown', e => { e.preventDefault(); cv.setPointerCapture(e.pointerId); drawing = true; pts = [at(e)]; $('#cOk', ov).disabled = true; draw(); });
+    cv.addEventListener('pointermove', e => { if (!drawing) return; e.preventDefault(); const p = at(e), l = pts[pts.length - 1]; if (Math.hypot((p[0] - l[0]) * nat.w, (p[1] - l[1]) * nat.h) > Math.max(nat.w, nat.h) * .006) { pts.push(p); draw(); } });
+    const up = () => { if (!drawing) return; drawing = false; pts = simplify(pts); $('#cOk', ov).disabled = pts.length < 3; draw(); };
+    cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+    img.onload = () => { nat = { w: img.naturalWidth || 1, h: img.naturalHeight || 1 }; fit(); $('#cOk', ov).disabled = pts.length < 3; };
+    img.onerror = () => { $('.cutTip', ov).textContent = 'Couldn’t load that picture.'; };
+    img.src = pic(src);
+    const onR = () => requestAnimationFrame(fit); window.addEventListener('resize', onR);
+    const close = () => { window.removeEventListener('resize', onR); ov.remove(); };
+    ov.addEventListener('click', e => { if (e.target.closest('[data-cx]')) close(); });
+    $('#cRe', ov).onclick = () => { pts = []; $('#cOk', ov).disabled = true; draw(); };
+    $('#cOk', ov).onclick = () => { if (pts.length < 3) return; const b = cutBox(pts); close();
+      done(pts.map(([x, y]) => x.toFixed(4) + ',' + y.toFixed(4)).join(' '), +((b.w * nat.w) / (b.h * nat.h)).toFixed(4)); };
+  }
+  /* keep the shape light: drop points closer than ~0.7% apart, at most ~160 points */
+  function simplify(pts) {
+    if (pts.length < 3) return pts;
+    let out = [pts[0]]; pts.forEach(p => { const l = out[out.length - 1]; if (Math.hypot(p[0] - l[0], p[1] - l[1]) > .007) out.push(p); });
+    while (out.length > 160) out = out.filter((_, i) => i % 2 === 0);
+    return out;
+  }
+  /* new cut-out from a picture → added to this page */
+  function addCutout(src) { const pk = curPaper().dataset.pk;
+    cutter(src, (cut, ar) => { addItem({ t: 'c', v: src, cut, ar, o: 2, c: '#ffffff', w: 30 }); editItem(pk, pageData(pk).items.length - 1); }); }
   async function shrink(file) {
     return new Promise((ok, no) => { const img = new Image(); img.onload = () => { const s = Math.min(1, 1400 / Math.max(img.width, img.height)), c = document.createElement('canvas');
       c.width = img.width * s; c.height = img.height * s; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); ok(c.toDataURL('image/jpeg', .85)); }; img.onerror = no; img.src = URL.createObjectURL(file); });
@@ -619,20 +691,23 @@
     const draw = () => { const p = panel('🖼️ Image library', libBody(false)); p.classList.add('tall'); wireLib(p, pickInBook, draw); };
     draw();
   }
+  let CUTPICK = false;
   function pickInBook(img) {
     if (!img) return;
+    if (CUTPICK) { CUTPICK = false; return addCutout(img.url); }
     const pk = curPaper().dataset.pk, rid = pk.startsWith('r:') ? pk.slice(2) : '', r = rid && D.recipes.find(x => x.id === rid);
     let fr = 'polaroid';
     panel('🖼️ ' + esc(img.name || 'Picture'), `<img class="libBig" src="${esc(libThumb(img))}" alt="" referrerpolicy="no-referrer">
       <h4>Put it on this page</h4><div class="opts">${[['polaroid', 'Polaroid'], ['tape', 'Taped'], ['plain', 'Plain'], ['round', 'Circle']].map(([v, l]) => `<button type="button" class="opt${v === fr ? ' on' : ''}" data-f="${v}">${l}</button>`).join('')}</div>
       <input type="text" id="cap" placeholder="Caption (polaroid)" style="margin-top:8px">
-      <div class="row2"><button type="button" class="pri" id="addP">📷 Add to this page</button>
+      <div class="row2"><button type="button" class="pri" id="addP">📷 Add to this page</button><button type="button" class="ghost" id="addC">🧁 Cut out as a sticker</button>
       ${r ? `<button type="button" class="ghost" id="useR">🍽️ Use as “${esc(r.name)}” photo</button>` : ''}
       ${pk === 'cover' ? '<button type="button" class="ghost" id="useC">📕 Use as the book cover</button>' : ''}
       <button type="button" class="ghost" id="back">‹ Library</button></div><div class="small" id="pst"></div>`, p => {
       p.addEventListener('click', e => { const a = e.target.closest('[data-f]'); if (a) { fr = a.dataset.f; p.querySelectorAll('[data-f]').forEach(x => x.classList.toggle('on', x === a)); } });
       $('#addP', p).onclick = () => addItem({ t: 'p', v: img.url, f: fr, cap: $('#cap', p).value.trim(), w: 36 });
       $('#back', p).onclick = openLibrary;
+      $('#addC', p).onclick = () => addCutout(img.url);
       const use = async (kind, id, done) => { $('#pst', p).textContent = 'Saving…';
         try { await api('imgUse', { kind, id, url: img.url }); done(); const at = cur; closePanel(); renderBook(at); } catch (e) { $('#pst', p).textContent = 'Didn’t save: ' + e.message; } };
       if ($('#useR', p)) $('#useR', p).onclick = () => use('recipe', r.id, () => { r.photo = img.url; });
