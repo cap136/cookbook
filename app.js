@@ -1,6 +1,7 @@
 /* Home Hub Cookbooks – reader + scrapbook editor (cap136/cookbook)
    Shared link:   ?b=BOOK_ID&t=SHARE_KEY        → read-only (with its decorations)
    Owner (you):   open from Home Hub (✨ Scrapbook) – the app key is kept on this device only.
+   v3.5: tap off the photo (or close the panel, or leave the page) and the crop saves right away.
    v3.4: ✂️ Crop & zoom – the cover photo, recipe photos and photos you added: drag to move, pinch/slider to zoom, frame shape, fill or whole photo. Saved with the book's decorations in Home Hub; the original picture isn't changed.
    v3.3: tap a book, section or recipe title (or the book emoji) in Decorate → Rename saves to the Home Hub sheet.
    v3.2: built-in page parts (book emoji, title, recipe count, label, cover photo) – tap in Decorate to hide them or make them movable + editable.
@@ -33,8 +34,8 @@
   try { if (hash.get('k')) { localStorage.setItem('cb.key', hash.get('k')); } KEY = localStorage.getItem('cb.key') || ''; } catch (e) { KEY = hash.get('k') || ''; }
   if (hash.get('k')) history.replaceState(null, '', location.pathname + location.search);
 
-  async function api(action, payload) {
-    const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ action, key: KEY }, payload || {})) });
+  async function api(action, payload, keepalive) {
+    const r = await fetch(API, { method: 'POST', keepalive: !!keepalive, headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ action, key: KEY }, payload || {})) });
     const j = await r.json();
     if (!j.ok) { if (/key/i.test(j.error || '')) { try { localStorage.removeItem('cb.key'); } catch (e) {} KEY = ''; } throw new Error(j.error || 'Something went wrong'); }
     return j.data;
@@ -242,14 +243,17 @@
 
   /* ---------- editing ---------- */
   let saveT = {};
-  function save(pk) {
-    clearTimeout(saveT[pk]);
-    saveT[pk] = setTimeout(async () => {
-      const d = DECO[pk]; const data = d && ((d.items && d.items.length) || (d.look && Object.keys(d.look).length) || pk === 'book') ? JSON.stringify(d) : '';
-      try { await api('bookDecoSave', { bookId: BOOK.id, page: pk, data }); const s = $('.saved', root); if (s) { s.textContent = 'Saved ✓'; s.classList.add('show'); setTimeout(() => s.classList.remove('show'), 1200); } }
-      catch (e) { const s = $('.saved', root); if (s) { s.textContent = 'Didn’t save: ' + e.message; s.classList.add('show'); } }
-    }, 700);
+  function save(pk) { clearTimeout(saveT[pk]); saveT[pk] = setTimeout(() => saveNow(pk), 700); }
+  async function saveNow(pk, leaving) {
+    clearTimeout(saveT[pk]); delete saveT[pk];
+    const d = DECO[pk]; const data = d && ((d.items && d.items.length) || (d.look && Object.keys(d.look).length) || pk === 'book') ? JSON.stringify(d) : '';
+    try { await api('bookDecoSave', { bookId: BOOK.id, page: pk, data }, leaving); const s = root && $('.saved', root); if (s) { s.textContent = 'Saved ✓'; s.classList.add('show'); setTimeout(() => s.classList.remove('show'), 1200); } }
+    catch (e) { const s = root && $('.saved', root); if (s) { s.textContent = 'Didn’t save: ' + e.message; s.classList.add('show'); } }
   }
+  /* save anything still waiting – right away (closing the crop editor, leaving the page or app) */
+  const flushSaves = leaving => Object.keys(saveT).forEach(pk => saveNow(pk, leaving));
+  window.addEventListener('pagehide', () => flushSaves(true));
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSaves(true); });
   function addItem(it) {
     const p = curPaper(), pk = p.dataset.pk, pw = p.clientWidth, page = p.parentElement;
     it.x = it.x != null ? it.x : 50 - (it.w || 20) / 2 + (Math.random() * 10 - 5);
@@ -308,7 +312,7 @@
     root.appendChild(t);
     t.addEventListener('click', e => { const b = e.target.closest('[data-tool]'); if (b) openTool(b.dataset.tool); });
   }
-  function closePanel() { if (CROP) { const e = CROP.T.el(); if (e) e.classList.remove('cropping'); CROP = null; } const p = $('.panel'); if (p) p.remove(); }
+  function closePanel() { if (CROP) { const e = CROP.T.el(); if (e) e.classList.remove('cropping'); CROP = null; flushSaves(); } const p = $('.panel'); if (p) p.remove(); }
   function panel(title, html, wire) {
     closePanel();
     const p = document.createElement('div'); p.className = 'panel';
@@ -463,7 +467,7 @@
   function cropPanel(T) {
     const fresh = () => ({ x: 50, y: 50, z: 1, fit: 'cover', ar: T.defShape });
     const c = Object.assign(fresh(), T.get() || {}), el0 = T.el(); if (!el0) return;
-    const p = panel('✂️ Crop &amp; zoom', `<p class="small">Drag the photo on the page to move it. Pinch (or the slider) to zoom. Your original picture isn’t changed.</p>
+    const p = panel('✂️ Crop &amp; zoom', `<p class="small">Drag the photo on the page to move it. Pinch (or the slider) to zoom. Tap anywhere off the photo when you’re done – it saves. Your original picture isn’t changed.</p>
       <h4>Show</h4><div class="opts"><button type="button" class="opt" data-fit="cover">Fill the frame</button><button type="button" class="opt" data-fit="contain">Whole photo</button></div>
       <h4>Frame shape</h4><div class="opts">${SHAPES.map(([k, l]) => `<button type="button" class="opt" data-ar="${k}">${l}</button>`).join('')}</div>
       <h4>Zoom</h4><input type="range" id="cz" min="1" max="4" step="0.01">
@@ -501,6 +505,7 @@
   const onCrop = e => { if (!CROP) return null; const el = CROP.T.el(); return el && el.contains(e.target) ? el : null; };
   function cropBase(el) { const r = el.getBoundingClientRect(), c = CROP.c; cdrag = { el, w: r.width, h: r.height, x0: c.x, y0: c.y, z0: c.z, pts: new Map(ptrs), d0: pdist(ptrs) }; }
   document.addEventListener('pointerdown', e => {
+    if (CROP && !onCrop(e) && !e.target.closest('.panel')) { closePanel(); return; } /* tapped off the photo → done + saved */
     const el = onCrop(e); if (!el) return;
     e.preventDefault(); e.stopImmediatePropagation();
     ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); cropBase(el);
