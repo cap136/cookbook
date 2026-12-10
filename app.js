@@ -1,6 +1,7 @@
 /* Home Hub Cookbooks – reader + scrapbook editor (cap136/cookbook)
    Shared link:   ?b=BOOK_ID&t=SHARE_KEY        → read-only (with its decorations)
    Owner (you):   open from Home Hub (✨ Scrapbook) – the app key is kept on this device only.
+   v4.5.1: tapping off words you're typing (instead of Enter) now finishes and saves them.
    v4.5: width and height adjust separately on everything – side dots on every item and built-in part, Width / Height sliders (with ‹ ›)
          in every edit box. Stickers, words and cut-outs stretch; notes keep their text size; photos change frame shape instead of squishing.
    v4.4: every slider in an edit box has ‹ › arrow buttons (one exact step per tap, hold to keep going) and shows its number.
@@ -672,6 +673,7 @@
   function guide(paper, k, on) { const g = $('.guide.' + k, paper); if (g) g.classList.toggle('on', !!on); }
   document.addEventListener('pointerdown', e => {
     if (!editing || !root || drag || gdrag || marq) return;
+    const ae = document.activeElement; if (ae && ae.isContentEditable && !ae.contains(e.target)) ae.blur(); /* tapping off finishes typing (pointerdown below blocks the usual blur) */
     if (e.target.closest('[contenteditable="true"], .ctx, .panel, .tools, .bkBar, .cutter')) return;
     const h = e.target.closest('.selbox .hd');
     if (h && sel) { e.preventDefault(); startDrag(e, h.dataset.h, true); return; }
