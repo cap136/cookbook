@@ -1,6 +1,9 @@
 /* Home Hub Cookbooks – reader + scrapbook editor (cap136/cookbook)
    Shared link:   ?b=BOOK_ID&t=SHARE_KEY        → read-only (with its decorations)
    Owner (you):   open from Home Hub (✨ Scrapbook) – the app key is kept on this device only.
+   v4: Canva-style editor – tap anything (even titles and the cover photo) to select it, drag to move, corner dots resize, the bottom handle turns,
+       side dots stretch shapes/tape; pink guides snap to the page middle; a small toolbar floats over what you picked (Edit, Type, Crop, Copy,
+       Forward, Back, Delete); Shapes; Text presets you type right on the page; Undo/Redo (also Ctrl/⌘+Z, Ctrl/⌘+Shift+Z); icon toolbar (no emojis).
    v3.7: ✂️ cut-out stickers – trace around part of a photo with your finger; it becomes a die-cut sticker with an outline (white or any color). Stored as a traced shape, so it can be re-traced or turned back into the photo.
    v3.6: edit boxes can be dragged anywhere (⠿ bar), shrunk (▁) or docked again (double-tap the bar); the page scrolls above a docked box.
    v3.5: tap off the photo (or close the panel, or leave the page) and the crop saves right away.
@@ -29,6 +32,69 @@
     return `--cx:${cnum(c.x, 50, 0, 100)}%;--cy:${cnum(c.y, 50, 0, 100)}%;--z:${cnum(c.z, 1, 1, 5)};--fit:${c.fit === 'contain' ? 'contain' : 'cover'};${ar ? `--ar:${+ar.toFixed(4)};` : ''}`; }
   const cropCls = (c, defShape) => 'cropbox' + (shapeOf((c || {}).ar || defShape)[2] ? ' fixed' : '') + ((c || {}).fit === 'contain' ? ' fit' : '');
   const cropImg = (src, c, cls, attrs, defShape, keepBroken) => `<div class="${cropCls(c, defShape)} ${cls}" ${attrs || ''} style="${cropVars(c, defShape)}"><img src="${esc(pic(src))}" alt="" referrerpolicy="no-referrer"${keepBroken ? '' : ' onerror="this.parentNode.remove()"'}></div>`;
+
+  /* ---------- icons (v4) ---------- */
+  const IC = {
+    shapes: '<rect x="3" y="13" width="8" height="8" rx="1"/><circle cx="17" cy="7" r="4"/><path d="M14 21l3.5-6 3.5 6z"/>',
+    text: '<path d="M5 7V5h14v2M12 5v14M9 19h6"/>',
+    photo: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 8"/>',
+    library: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+    sticker: '<path d="M14 3H7a4 4 0 0 0-4 4v10a4 4 0 0 0 4 4h6l8-8V7a4 4 0 0 0-4-4z"/><path d="M13 21v-4a4 4 0 0 1 4-4h4"/>',
+    tape: '<path d="M3 8l2-2h14l2 2-1.5 2 1.5 2-1.5 2 1.5 2-2 2H5l-2-2 1.5-2L3 12l1.5-2z"/>',
+    note: '<path d="M5 3h14v12l-6 6H5z"/><path d="M13 21v-6h6"/>',
+    page: '<path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/>',
+    theme: '<path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 0 0 4-4c0-4.4-4-8-9-8z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10" cy="7" r="1.2"/><circle cx="15" cy="7.5" r="1.2"/>',
+    edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
+    type: '<path d="M4 7V5h16v2M12 5v14M9 19h6"/>',
+    crop: '<path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M2 6h14a2 2 0 0 1 2 2v14"/>',
+    dup: '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',
+    fwd: '<rect x="9" y="9" width="12" height="12" rx="2" fill="currentColor" fill-opacity=".25"/><path d="M15 9V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h4"/>',
+    back: '<rect x="3" y="3" width="12" height="12" rx="2" fill="currentColor" fill-opacity=".25"/><path d="M9 15v4a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-4"/>',
+    trash: '<path d="M4 7h16M10 11v6M14 11v6M9 7V4h6v3M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"/>',
+    hide: '<path d="M3 3l18 18"/><path d="M10.6 6.1A9.6 9.6 0 0 1 12 6c5 0 9 6 9 6a16 16 0 0 1-3 3.5M6.6 6.6C4.2 8.3 3 12 3 12s4 6 9 6a8.6 8.6 0 0 0 4.3-1.2"/>',
+    reset: '<path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5"/>',
+    more: '<circle cx="5" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="19" cy="12" r="1.4" fill="currentColor"/>',
+    undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+    redo: '<path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>',
+    share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/>',
+    print: '<path d="M6 9V3h12v6"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="7"/>',
+    rotate: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>'
+  };
+  const icon = k => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${IC[k] || ''}</svg>`;
+
+  /* ---------- shapes (v4): it.t 'h', k = kind, c = fill, nf = no fill, sw = outline 0–3 (line thickness for lines), sc = outline color, op = see-through, h = height ÷ width ---------- */
+  const starPts = (n, r2) => Array.from({ length: n * 2 }, (_, i) => { const a = Math.PI * i / n - Math.PI / 2, r = i % 2 ? r2 : 50; return (50 + r * Math.cos(a)).toFixed(1) + ',' + (52 + r * Math.sin(a)).toFixed(1); }).join(' ');
+  const SHAPE_KINDS = {
+    rect: { n: 'Square', h: 1, d: '<rect x="0" y="0" width="100" height="100"/>' },
+    round: { n: 'Rounded square', h: 1, d: '<rect x="0" y="0" width="100" height="100" rx="16" ry="16"/>' },
+    circle: { n: 'Circle', h: 1, d: '<ellipse cx="50" cy="50" rx="50" ry="50"/>' },
+    triangle: { n: 'Triangle', h: .9, d: '<polygon points="50,0 100,100 0,100"/>' },
+    diamond: { n: 'Diamond', h: 1, d: '<polygon points="50,0 100,50 50,100 0,50"/>' },
+    hexagon: { n: 'Hexagon', h: .87, d: '<polygon points="25,0 75,0 100,50 75,100 25,100 0,50"/>' },
+    star: { n: 'Star', h: 1, d: `<polygon points="${starPts(5, 21)}"/>` },
+    burst: { n: 'Badge', h: 1, d: `<polygon points="${starPts(14, 41)}"/>` },
+    heart: { n: 'Heart', h: .9, d: '<path d="M50 96C22 74 0 56 0 31 0 13 13 1 29 1c9 0 17 5 21 13C54 6 62 1 71 1c16 0 29 12 29 30 0 25-22 43-50 65z"/>' },
+    blob: { n: 'Blob', h: .9, d: '<path d="M50 2C73 2 97 15 99 41s-17 55-45 57S3 84 1 56 27 2 50 2z"/>' },
+    arch: { n: 'Arch', h: 1.25, d: '<path d="M0 100V50A50 50 0 0 1 100 50V100z"/>' },
+    speech: { n: 'Speech bubble', h: .8, d: '<path d="M12 0h76a12 12 0 0 1 12 12v50a12 12 0 0 1-12 12H42L22 100l4-26H12A12 12 0 0 1 0 62V12A12 12 0 0 1 12 0z"/>' },
+    banner: { n: 'Banner', h: .3, d: '<polygon points="0,0 100,0 93,50 100,100 0,100 7,50"/>' },
+    arrow: { n: 'Arrow', h: .55, d: '<polygon points="0,30 62,30 62,0 100,50 62,100 62,70 0,70"/>' },
+    line: { n: 'Line', h: .05, line: 1 },
+    dashed: { n: 'Dashed line', h: .05, line: 1, dash: 1 }
+  };
+  const OUT_W = [0, 1.5, 3, 6], LINE_W = [1.5, 3, 6, 10];
+  const SHAPE_COLORS = ['#c9b6f2', '#f7a8c3', '#ffd36e', '#9fd8b5', '#9cc8f2', '#ffb38a', '#f28b82', '#ffffff', '#e6e6e6', '#d4b483', '#7a5cc2', '#2a2233'];
+  function shapeSvg(it) {
+    const K = SHAPE_KINDS[it.k] || SHAPE_KINDS.rect, c = esc(it.c || '#c9b6f2'), op = it.op != null ? +it.op : 1;
+    if (K.line) return `<svg viewBox="0 0 100 100" preserveAspectRatio="none" style="opacity:${op}"><line x1="0" y1="50" x2="100" y2="50" stroke="${c}" stroke-width="${LINE_W[it.sw != null ? +it.sw : 1] || 3}" stroke-linecap="round"${K.dash ? ' stroke-dasharray="6 6"' : ''} vector-effect="non-scaling-stroke"/></svg>`;
+    const sw = OUT_W[+it.sw || 0] || 0;
+    return `<svg viewBox="0 0 100 100" preserveAspectRatio="none" style="opacity:${op}"><g fill="${it.nf ? 'none' : c}" stroke="${sw ? esc(it.sc || '#2a2233') : 'none'}" stroke-width="${sw}" stroke-linejoin="round">${K.d.replace(/\/>/g, ' vector-effect="non-scaling-stroke"/>')}</g></svg>`;
+  }
+  function shapePreview(k) {
+    const K = SHAPE_KINDS[k]; if (K.line) return `<svg viewBox="0 0 100 100"><line x1="8" y1="50" x2="92" y2="50" stroke="currentColor" stroke-width="8" stroke-linecap="round"${K.dash ? ' stroke-dasharray="14 12"' : ''}/></svg>`;
+    const tf = K.h < 1 ? `translate(0 ${(100 - 100 * K.h) / 2}) scale(1 ${K.h})` : K.h > 1 ? `translate(${(100 - 100 / K.h) / 2} 0) scale(${1 / K.h} 1)` : '';
+    return `<svg viewBox="0 0 100 100"><g fill="currentColor" transform="${tf}">${K.d}</g></svg>`;
+  }
   const shelfCrop = c => c ? `object-position:${cnum(c.x, 50, 0, 100)}% ${cnum(c.y, 50, 0, 100)}%;transform:scale(${cnum(c.z, 1, 1, 5)});transform-origin:${cnum(c.x, 50, 0, 100)}% ${cnum(c.y, 50, 0, 100)}%` : '';
 
   /* ---------- key (owner) ---------- */
@@ -173,27 +239,13 @@
   }
   function partPanel(pk, part) {
     const paper = root.querySelector(`.paper[data-pk="${CSS.escape(pk)}"]`), look = pageData(pk).look, th = pageData('book'), isPic = part === 'cover' || part === 'photo';
-    panel('✏️ ' + (PART_NAMES[part] || part).replace(/^./, c => c.toUpperCase()), `<p class="small">This comes with the page${part === 'emoji' ? ' (it’s the book’s emoji – change it in Home Hub)' : ''}, so it can’t be dragged like a sticker. You can make it movable (drag, resize, turn – words changed that way stay on this page only) or hide it.</p>
+    panel('✏️ ' + (PART_NAMES[part] || part).replace(/^./, c => c.toUpperCase()), `<p class="small">This comes with the page. Drag it to move it, pull a corner dot to resize, the bottom handle to turn${renameKind(pk, part) ? ', or tap it again to retype it' : ''}.</p>
       ${renameHtml(pk, part)}${isPic ? '<div class="row2" style="margin-top:0"><button type="button" class="pri" id="crop">✂️ Crop &amp; zoom</button></div>' : ''}
-      <div class="row2"><button type="button" class="${renameKind(pk, part) || isPic ? 'ghost' : 'pri'}" id="mv">✋ Make it movable</button><button type="button" class="ghost" id="h1">🙈 Hide on this page</button>${part === 'emoji' || part === 'label' ? `<button type="button" class="ghost" id="hA">🙈 Hide on every page</button>` : ''}</div>`, p => {
+      <div class="row2"><button type="button" class="ghost" id="rs0">Put it back where it was</button><button type="button" class="ghost" id="h1">🙈 Hide on this page</button>${part === 'emoji' || part === 'label' ? `<button type="button" class="ghost" id="hA">🙈 Hide on every page</button>` : ''}</div>`, p => {
       if ($('#crop', p)) $('#crop', p).onclick = () => cropPanel(part === 'cover' ? coverTarget() : heroTarget(pk));
       if ($('#rnS', p)) $('#rnS', p).onclick = () => doRename(pk, part, $('#rnV', p).value, $('#rnSt', p));
       if ($('#rnV', p)) { $('#rnV', p).focus(); $('#rnV', p).onkeydown = e => { if (e.key === 'Enter') $('#rnS', p).click(); }; }
-      /* swap the built-in part for a copy you can drag, resize, turn and edit (words or sticker), placed where it was */
-      $('#mv', p).onclick = () => {
-        const el = paper.querySelector(`[data-part="${part}"]`), pr = paper.getBoundingClientRect(), r = el.getBoundingClientRect(), pw = paper.clientWidth, cs = getComputedStyle(el);
-        const x = (r.left - pr.left) / pw * 100, y = (r.top - pr.top) / pw * 100, w = Math.max(8, Math.min(100, r.width / pw * 100));
-        let it;
-        if (part === 'emoji') { const sw = r.height / pw * 100 / .82; it = { t: 's', v: el.textContent.trim(), w: +sw.toFixed(2), x: +(x + r.width / pw * 50 - sw / 2).toFixed(2), y: +y.toFixed(2), r: 0 }; }
-        else if (isPic) { const src = part === 'cover' ? BOOK.cover : (D.recipes.find(r0 => r0.id === pk.slice(2)) || {}).photo, c0 = part === 'cover' ? th.coverCrop : look.crop;
-          it = { t: 'p', v: src, f: 'plain', cap: '', w: +w.toFixed(2), x: +x.toFixed(2), y: +y.toFixed(2), r: 0, crop: Object.assign({ ar: 'auto' }, c0 || {}) }; }
-        else { const fam = cs.fontFamily.split(',')[0].replace(/['"]/g, '').trim(), fw = parseFloat(cs.fontSize) / .16 / pw * 100;
-          const ww = Math.max(w, fw * 0.6), cx = x + r.width / pw * 50;
-          it = { t: 'x', nw: 1, b: +cs.fontWeight >= 600 ? 1 : 0, v: el.innerText.trim(), c: cs.color.startsWith('rgb') ? rgbHex(cs.color) : cs.color, f: fam, w: +fw.toFixed(2), x: +(x).toFixed(2), y: +(y - 1).toFixed(2), r: 0 }; }
-        look.hide = [...new Set((look.hide || []).concat(part))]; paper.dataset.hide = hiddenParts(pk).join(' ');
-        pageData(pk).items.push(it); drawDeco(paper); select(pk, pageData(pk).items.length - 1); save(pk); closePanel();
-        editItem(pk, pageData(pk).items.length - 1);
-      };
+      $('#rs0', p).onclick = () => { if (look.pos) delete look.pos[part]; applyParts(paper); save(pk); closePanel(); if (sel) markSel(); };
       $('#h1', p).onclick = () => { look.hide = [...new Set((look.hide || []).concat(part))]; paper.dataset.hide = hiddenParts(pk).join(' '); save(pk); closePanel(); };
       if ($('#hA', p)) $('#hA', p).onclick = () => { th.hideAll = [...new Set((th.hideAll || []).concat(part))]; THEME = themeOf(th); save('book'); closePanel(); const at = cur; renderBook(at); };
     });
@@ -206,8 +258,8 @@
     const owner = !!KEY && D.owner;
     root = document.createElement('div'); root.id = 'bkRoot'; if (editing) root.classList.add('editing');
     root.innerHTML = `<div class="bkBar">${owner ? '<button type="button" data-home="1">‹ Shelf</button>' : ''}<b>${esc(BOOK.emoji || '📖')} ${esc(BOOK.name)}</b><span class="cnt"></span>
-      ${owner ? `<button type="button" data-edit="1" class="${editing ? 'on' : ''}">${editing ? '✓ Done' : '✏️ Decorate'}</button><button type="button" data-share="1">🔗</button>` : ''}<button type="button" data-print="1">🖨️</button></div>
-      <div class="bkWrap"><div class="bkPages">${PAGES.map((p, i) => `<section class="bkPage" data-i="${i}"><div class="paper ${p.cls || ''} ${paperClass(p.pk)}" data-pk="${esc(p.pk)}" data-hide="${esc(hiddenParts(p.pk).join(' '))}" style="${pageTint(p.pk)}">${p.html}<span class="pn">${i + 1}</span><div class="deco"></div></div></section>`).join('')}</div>
+      ${owner ? `${editing ? `<button type="button" class="ib" data-undo="1" title="Undo" aria-label="Undo">${icon('undo')}</button><button type="button" class="ib" data-redo="1" title="Redo" aria-label="Redo">${icon('redo')}</button>` : ''}<button type="button" data-edit="1" class="${editing ? 'on' : ''}">${editing ? 'Done' : icon('edit') + ' Edit'}</button><button type="button" class="ib" data-share="1" title="Share" aria-label="Share">${icon('share')}</button>` : ''}<button type="button" class="ib" data-print="1" title="Print" aria-label="Print">${icon('print')}</button></div>
+      <div class="bkWrap"><div class="bkPages">${PAGES.map((p, i) => `<section class="bkPage" data-i="${i}"><div class="paper ${p.cls || ''} ${paperClass(p.pk)}" data-pk="${esc(p.pk)}" data-hide="${esc(hiddenParts(p.pk).join(' '))}" style="${pageTint(p.pk)}">${p.html}<span class="pn">${i + 1}</span><div class="deco"></div><i class="guide v"></i><i class="guide h"></i></div></section>`).join('')}</div>
       <button type="button" class="bkNav bkPrev" aria-label="Previous page">‹</button><button type="button" class="bkNav bkNext" aria-label="Next page">›</button></div>
       <div class="saved">Saved ✓</div>`;
     document.body.innerHTML = ''; document.body.appendChild(root);
@@ -219,7 +271,7 @@
     if (startAt) P.scrollLeft = Math.min(PAGES.length - 1, startAt) * P.clientWidth;
     upd();
     root.addEventListener('click', onClick);
-    if (editing) showTools();
+    if (editing) { showTools(); undoBtns(); }
   }
   function pageTint(pk) { const look = (DECO[pk] && DECO[pk].look) || {}; return look.tint ? `background-color:${esc(look.tint)}` : ''; }
   function sizeAll() { document.querySelectorAll('.paper').forEach(p => p.style.setProperty('--pw', p.clientWidth + 'px')); }
@@ -235,6 +287,7 @@
     if (it.t === 't') return `<div class="dk t" style="${st}--h:${it.h != null ? +it.h : .2};"><div class="tb tp-${esc(it.p || 'plain')}"></div></div>`;
     if (it.t === 'p') return `<div class="dk p" style="${st}"><div class="fr f-${esc(it.f || 'polaroid')}" style="position:relative">${cropImg(it.v, it.crop, '', '', 'square', true)}${it.f === 'polaroid' || !it.f ? `<div class="cap">${esc(it.cap || '')}</div>` : ''}</div></div>`;
     if (it.t === 'c') return `<div class="dk c" style="${st}">${cutHtml(it)}</div>`;
+    if (it.t === 'h') return `<div class="dk h${(SHAPE_KINDS[it.k] || {}).line ? ' line' : ''}" style="${st}--h:${it.h != null ? +it.h : 1};">${shapeSvg(it)}</div>`;
     if (it.t === 'n') return `<div class="dk n" style="${st}">${v}</div>`;
     if (it.t === 'x') return `<div class="dk x${it.nw ? ' nw' : ''}${it.b ? ' bold' : ''}" style="${st}">${v}</div>`;
     return '';
@@ -242,13 +295,14 @@
   function drawDeco(paper) {
     const pk = paper.dataset.pk, d = DECO[pk], layer = $('.deco', paper);
     layer.innerHTML = d && d.items ? d.items.map((it, i) => itemHtml(it).replace('<div class="dk', `<div data-n="${i}" class="dk`)).join('') : '';
-    if (sel && sel.pk === pk) markSel();
+    applyParts(paper);
+    if (sel && sel.pk === pk) markSel(); else if (!sel) hideCtx();
   }
   const curPaper = () => root.querySelectorAll('.paper')[cur];
 
   /* ---------- editing ---------- */
   let saveT = {};
-  function save(pk) { clearTimeout(saveT[pk]); saveT[pk] = setTimeout(() => saveNow(pk), 700); }
+  function save(pk) { remember(pk); clearTimeout(saveT[pk]); saveT[pk] = setTimeout(() => saveNow(pk), 700); }
   async function saveNow(pk, leaving) {
     clearTimeout(saveT[pk]); delete saveT[pk];
     const d = DECO[pk]; const data = d && ((d.items && d.items.length) || (d.look && Object.keys(d.look).length) || pk === 'book') ? JSON.stringify(d) : '';
@@ -266,54 +320,223 @@
     it.r = it.r != null ? it.r : Math.round(Math.random() * 10 - 5);
     pageData(pk).items.push(it); drawDeco(p); select(pk, pageData(pk).items.length - 1); save(pk); closePanel();
   }
-  function select(pk, n) { sel = { pk, n }; markSel(); }
-  function deselect() { sel = null; root && root.querySelectorAll('.dk.sel').forEach(e => { e.classList.remove('sel'); e.querySelectorAll('.hd').forEach(h => h.remove()); }); }
-  function markSel() {
-    root.querySelectorAll('.dk.sel').forEach(e => { e.classList.remove('sel'); e.querySelectorAll('.hd').forEach(h => h.remove()); });
-    if (!sel) return;
-    const el = root.querySelector(`.paper[data-pk="${CSS.escape(sel.pk)}"] .dk[data-n="${sel.n}"]`); if (!el) return;
-    el.classList.add('sel');
-    const it = DECO[sel.pk].items[sel.n];
-    el.insertAdjacentHTML('beforeend', `<button type="button" class="hd dl" data-h="del" aria-label="Remove">✕</button><button type="button" class="hd rs" data-h="rs" aria-label="Resize">⤡</button><button type="button" class="hd ro" data-h="ro" aria-label="Rotate">↻</button><button type="button" class="hd up" data-h="up" aria-label="Bring to front">⬆</button><button type="button" class="hd ed" data-h="ed" aria-label="Adjust">✎</button>`);
+  /* ---------- Canva-style editing (v4) ----------
+     sel = { pk, n } for something you added, or { pk, part } for a built-in part (title, book emoji, cover/recipe photo …).
+     Built-in parts move with look.pos[part] = { x, y (% of page width), s (size), r (turn) } so they stay linked to Home Hub. */
+  const partPos = (pk, part) => { const L = pageData(pk).look; L.pos = L.pos || {}; return (L.pos[part] = L.pos[part] || { x: 0, y: 0, s: 1, r: 0 }); };
+  const movedPos = p => p && (+p.x || +p.y || +p.r || (p.s != null && +p.s !== 1));
+  function applyParts(paper) {
+    const pk = paper.dataset.pk, pos = ((DECO[pk] || {}).look || {}).pos || {};
+    paper.querySelectorAll('[data-part]').forEach(el => {
+      const p = pos[el.dataset.part];
+      if (movedPos(p)) { el.dataset.moved = '1'; el.style.setProperty('--tx', +p.x || 0); el.style.setProperty('--ty', +p.y || 0); el.style.setProperty('--ts', p.s != null ? +p.s : 1); el.style.setProperty('--tr', +p.r || 0); }
+      else if (el.dataset.moved) { delete el.dataset.moved; ['--tx', '--ty', '--ts', '--tr'].forEach(v => el.style.removeProperty(v)); }
+    });
   }
-  /* drag / resize / rotate with pointer events */
-  let drag = null;
-  document.addEventListener('pointerdown', e => {
-    if (!editing || !root) return;
-    const h = e.target.closest('.hd'), dk = e.target.closest('.dk');
-    if (h) {
-      e.preventDefault(); const it = DECO[sel.pk].items[sel.n], el = h.parentElement, paper = el.closest('.paper');
-      if (h.dataset.h === 'del') { DECO[sel.pk].items.splice(sel.n, 1); const pk = sel.pk; sel = null; drawDeco(paper); save(pk); return; }
-      if (h.dataset.h === 'up') { const arr = DECO[sel.pk].items; arr.push(arr.splice(sel.n, 1)[0]); sel.n = arr.length - 1; drawDeco(paper); save(sel.pk); return; }
-      if (h.dataset.h === 'ed') { editItem(sel.pk, sel.n); return; }
-      const box = el.getBoundingClientRect();
-      drag = { mode: h.dataset.h, it, el, paper, sx: e.clientX, sy: e.clientY, w0: it.w, cx: box.left + box.width / 2, cy: box.top + box.height / 2, pw: paper.clientWidth };
+  function selTarget() {
+    if (!sel || !root) return null; const paper = root.querySelector(`.paper[data-pk="${CSS.escape(sel.pk)}"]`); if (!paper) return null;
+    const el = sel.part ? paper.querySelector(`[data-part="${sel.part}"]`) : paper.querySelector(`.dk[data-n="${sel.n}"]`);
+    return el && el.offsetParent ? { paper, el } : null;
+  }
+  const selItem = () => sel && !sel.part && DECO[sel.pk] ? DECO[sel.pk].items[sel.n] : null;
+  /* the box being edited, in page pixels before turning */
+  function boxOf(t) {
+    const el = t.el;
+    if (!sel.part) return { l: el.offsetLeft, tp: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight, r: +(selItem() || {}).r || 0 };
+    let l = 0, tp = 0, e = el; while (e && e !== t.paper) { l += e.offsetLeft; tp += e.offsetTop; e = e.offsetParent; }
+    const p = (pageData(sel.pk).look.pos || {})[sel.part] || {}, s = p.s != null ? +p.s : 1, pw = t.paper.clientWidth, w = el.offsetWidth, h = el.offsetHeight;
+    return { l: l + (+p.x || 0) * pw / 100 + w * (1 - s) / 2, tp: tp + (+p.y || 0) * pw / 100 + h * (1 - s) / 2, w: w * s, h: h * s, r: +p.r || 0 };
+  }
+  function select(pk, n) { sel = { pk, n }; markSel(); }
+  function deselect() { sel = null; if (!root) return; root.querySelectorAll('.selbox').forEach(b => b.remove()); root.querySelectorAll('.dk.sel').forEach(e => e.classList.remove('sel')); hideCtx(); }
+  function markSel() {
+    if (!root) return;
+    root.querySelectorAll('.selbox').forEach(b => b.remove()); root.querySelectorAll('.dk.sel').forEach(e => e.classList.remove('sel'));
+    const t = selTarget(); if (!t) { hideCtx(); return; }
+    const it = selItem(), K = it && it.t === 'h' ? SHAPE_KINDS[it.k] || {} : {};
+    if (it) t.el.classList.add('sel');
+    const b = document.createElement('div'); b.className = 'selbox' + (K.line ? ' isline' : '');
+    b.innerHTML = (K.line ? '' : ['nw', 'ne', 'sw', 'se'].map(c => `<i class="hd c ${c}" data-h="sc"></i>`).join(''))
+      + (it && (it.t === 'h' || it.t === 't') ? '<i class="hd side e" data-h="sx"></i>' + (K.line ? '' : '<i class="hd side s" data-h="sy"></i>') : '')
+      + `<i class="hd ro" data-h="ro" title="Turn">${icon('rotate')}</i>`;
+    $('.deco', t.paper).appendChild(b); placeSel(); showCtx();
+  }
+  function placeSel() {
+    const t = selTarget(), b = root && $('.selbox', root); if (!t || !b) return;
+    const x = boxOf(t); Object.assign(b.style, { left: x.l + 'px', top: x.tp + 'px', width: x.w + 'px', height: x.h + 'px', transform: `rotate(${x.r}deg)` });
+    placeCtx();
+  }
+  /* floating toolbar over the picked thing */
+  function hideCtx() { if (root) root.querySelectorAll('.ctx').forEach(c => c.remove()); }
+  function showCtx() {
+    hideCtx(); const t = selTarget(); if (!t || !editing) return;
+    const B = [];
+    if (sel.part) {
+      if (renameKind(sel.pk, sel.part)) B.push(['text', sel.part === 'emoji' ? 'Change' : 'Rename', 'type']);
+      if (sel.part === 'cover' || sel.part === 'photo') B.push(['crop', 'Crop', 'crop']);
+      if (movedPos((pageData(sel.pk).look.pos || {})[sel.part])) B.push(['reset', 'Put back', 'reset']);
+      B.push(['hide', 'Hide', 'hide'], ['more', 'More', 'more']);
+    } else {
+      const it = selItem(); B.push(['edit', 'Edit', 'edit']);
+      if (it.t === 'x' || it.t === 'n') B.push(['text', 'Type', 'type']);
+      if (it.t === 'p') B.push(['crop', 'Crop', 'crop']);
+      B.push(['dup', 'Copy', 'dup'], ['fwd', 'Forward', 'fwd'], ['back', 'Back', 'back'], ['del', 'Delete', 'trash']);
+    }
+    const c = document.createElement('div'); c.className = 'ctx';
+    c.innerHTML = B.map(([a, l, i]) => `<button type="button" data-ca="${a}" title="${l}">${icon(i)}<span>${l}</span></button>`).join('');
+    root.appendChild(c); c.addEventListener('click', e => { const b = e.target.closest('[data-ca]'); if (b) ctxAction(b.dataset.ca); });
+    placeCtx();
+  }
+  function placeCtx() {
+    const c = root && $('.ctx', root), b = root && $('.selbox', root); if (!c || !b) return;
+    const r = b.getBoundingClientRect(), w = c.offsetWidth, h = c.offsetHeight;
+    let top = r.top - h - 16; if (top < 60) top = r.bottom + 48;
+    top = Math.max(60, Math.min(innerHeight - h - 90, top));
+    c.style.left = Math.max(6, Math.min(innerWidth - w - 6, r.left + r.width / 2 - w / 2)) + 'px'; c.style.top = top + 'px';
+  }
+  function ctxAction(a) {
+    const t = selTarget(); if (!t) return; const pk = sel.pk;
+    if (sel.part) {
+      const part = sel.part, look = pageData(pk).look;
+      if (a === 'text') return editText();
+      if (a === 'crop') return cropPanel(part === 'cover' ? coverTarget() : heroTarget(pk));
+      if (a === 'reset') { if (look.pos) delete look.pos[part]; applyParts(t.paper); markSel(); save(pk); return; }
+      if (a === 'hide') { look.hide = [...new Set((look.hide || []).concat(part))]; t.paper.dataset.hide = hiddenParts(pk).join(' '); deselect(); save(pk); return; }
+      if (a === 'more') return partPanel(pk, part);
       return;
     }
-    if (dk) {
-      e.preventDefault(); const paper = dk.closest('.paper'), pk = paper.dataset.pk, n = +dk.dataset.n;
-      select(pk, n); const it = DECO[pk].items[n];
-      drag = { mode: 'mv', it, el: root.querySelector(`.paper[data-pk="${CSS.escape(pk)}"] .dk[data-n="${n}"]`), paper, sx: e.clientX, sy: e.clientY, x0: it.x, y0: it.y, pw: paper.clientWidth };
-      return;
+    const arr = DECO[pk].items, n = sel.n, it = arr[n];
+    if (a === 'edit') return editItem(pk, n);
+    if (a === 'text') return editText();
+    if (a === 'crop') return cropPanel(decoTarget(pk, n));
+    if (a === 'dup') { const cp = JSON.parse(JSON.stringify(it)); cp.x = (+cp.x || 0) + 3; cp.y = (+cp.y || 0) + 3; arr.push(cp); sel.n = arr.length - 1; }
+    if (a === 'fwd') { if (n >= arr.length - 1) return toast('Already in front'); [arr[n], arr[n + 1]] = [arr[n + 1], arr[n]]; sel.n = n + 1; }
+    if (a === 'back') { if (n <= 0) return toast('Already at the back'); [arr[n], arr[n - 1]] = [arr[n - 1], arr[n]]; sel.n = n - 1; }
+    if (a === 'del') { arr.splice(n, 1); sel = null; closePanel(); }
+    drawDeco(t.paper); save(pk);
+  }
+  function toast(m) { const s = root && $('.saved', root); if (!s) return; s.textContent = m; s.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => s.classList.remove('show'), 1600); }
+  /* type right on the page: words, notes, and titles (titles save to the Home Hub sheet) */
+  function editText() {
+    const t = selTarget(); if (!t) return;
+    const it = selItem(), s0 = Object.assign({}, sel);
+    if (it ? (it.t !== 'x' && it.t !== 'n') : !renameKind(s0.pk, s0.part)) return;
+    closePanel();
+    const el = t.el, before = el.innerText; hideCtx(); el.classList.add('typing'); el.contentEditable = 'true'; el.spellcheck = true; el.focus();
+    try { const r = document.createRange(); r.selectNodeContents(el); const ws = getSelection(); ws.removeAllRanges(); ws.addRange(r); } catch (e) {}
+    const key = e => { if (e.key === 'Escape' || (e.key === 'Enter' && (!it || it.t === 'x') && !e.shiftKey)) { e.preventDefault(); el.blur(); } };
+    const done = () => {
+      el.removeEventListener('blur', done); el.removeEventListener('keydown', key);
+      el.contentEditable = 'false'; el.classList.remove('typing'); const v = el.innerText.replace(/\n+$/, '');
+      if (it) { if (v.trim()) it.v = v; sel = s0; drawDeco(t.paper); save(s0.pk); return; }
+      if (!v.trim() || v.trim() === before.trim()) { el.innerText = before; sel = s0; markSel(); return; }
+      doRename(s0.pk, s0.part, v.trim(), { set textContent(m) { toast(m); } });
+    };
+    el.addEventListener('blur', done); el.addEventListener('keydown', key);
+  }
+  /* drag / resize / stretch / turn */
+  let drag = null;
+  function startDrag(e, mode, wasSel) {
+    const t = selTarget(); if (!t) return;
+    const pw = t.paper.clientWidth, b = boxOf(t), pr = t.paper.getBoundingClientRect(), cx = pr.left + b.l + b.w / 2, cy = pr.top + b.tp + b.h / 2;
+    const st = JSON.parse(JSON.stringify(sel.part ? partPos(sel.pk, sel.part) : selItem()));
+    drag = { mode, t, pw, b, cx, cy, sx: e.clientX, sy: e.clientY, st, wasSel, moved: false, d0: Math.max(8, Math.hypot(e.clientX - cx, e.clientY - cy)) };
+  }
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  function guide(paper, k, on) { const g = $('.guide.' + k, paper); if (g) g.classList.toggle('on', !!on); }
+  document.addEventListener('pointerdown', e => {
+    if (!editing || !root || drag) return;
+    if (e.target.closest('[contenteditable="true"], .ctx, .panel, .tools, .bkBar, .cutter')) return;
+    const h = e.target.closest('.selbox .hd');
+    if (h && sel) { e.preventDefault(); startDrag(e, h.dataset.h, true); return; }
+    const dk = e.target.closest('.dk'), part = !dk && e.target.closest('.paper [data-part]');
+    if (dk || part) {
+      e.preventDefault(); const paper = (dk || part).closest('.paper'), pk = paper.dataset.pk;
+      const ns = dk ? { pk, n: +dk.dataset.n } : { pk, part: part.dataset.part };
+      const wasSel = !!sel && sel.pk === ns.pk && sel.n === ns.n && sel.part === ns.part;
+      if (!wasSel) { sel = ns; markSel(); }
+      startDrag(e, 'mv', wasSel); return;
     }
     if (e.target.closest('.paper') && !e.target.closest('a,button')) deselect();
   }, { passive: false });
   document.addEventListener('pointermove', e => {
     if (!drag) return; e.preventDefault();
-    const d = drag, it = d.it;
-    if (d.mode === 'mv') { it.x = +(d.x0 + (e.clientX - d.sx) / d.pw * 100).toFixed(2); it.y = +(d.y0 + (e.clientY - d.sy) / d.pw * 100).toFixed(2); }
-    if (d.mode === 'rs') { it.w = Math.max(4, Math.min(120, +(d.w0 + (e.clientX - d.sx + e.clientY - d.sy) / 2 / d.pw * 100 * 1.4).toFixed(2))); }
-    if (d.mode === 'ro') { it.r = Math.round(Math.atan2(e.clientY - d.cy, e.clientX - d.cx) * 180 / Math.PI + 90); }
-    d.el.style.setProperty('--x', it.x); d.el.style.setProperty('--y', it.y); d.el.style.setProperty('--w', it.w); d.el.style.setProperty('--r', it.r);
+    const d = drag, dx = e.clientX - d.sx, dy = e.clientY - d.sy;
+    if (!d.moved && Math.hypot(dx, dy) < 4) return;
+    if (!d.moved) { d.moved = true; root.classList.add('dragging'); }
+    const tg = sel.part ? partPos(sel.pk, sel.part) : selItem(); if (!tg) return;
+    const paper = d.t.paper;
+    if (d.mode === 'mv') {
+      let nx = d.st.x + dx / d.pw * 100, ny = d.st.y + dy / d.pw * 100;
+      const bcx = d.b.l + d.b.w / 2 + dx, bcy = d.b.tp + d.b.h / 2 + dy, ph = paper.clientHeight;
+      const sx = Math.abs(bcx - d.pw / 2) < 7, sy = Math.abs(bcy - ph / 2) < 7;
+      if (sx) nx += (d.pw / 2 - bcx) / d.pw * 100; if (sy) ny += (ph / 2 - bcy) / d.pw * 100;
+      guide(paper, 'v', sx); guide(paper, 'h', sy);
+      tg.x = +nx.toFixed(2); tg.y = +ny.toFixed(2);
+    }
+    if (d.mode === 'sc') {
+      const k = Math.hypot(e.clientX - d.cx, e.clientY - d.cy) / d.d0;
+      if (sel.part) tg.s = +clamp((d.st.s != null ? d.st.s : 1) * k, .2, 6).toFixed(3);
+      else { const w = clamp(d.st.w * k, 3, 160), hp = d.b.h / d.pw * 100; tg.w = +w.toFixed(2); tg.x = +(d.st.x + (d.st.w - w) / 2).toFixed(2); tg.y = +(d.st.y + hp * (1 - w / d.st.w) / 2).toFixed(2); }
+    }
+    if (d.mode === 'ro') {
+      let r = Math.atan2(e.clientY - d.cy, e.clientX - d.cx) * 180 / Math.PI - 90; r = ((r % 360) + 540) % 360 - 180;
+      [-180, -90, 0, 90, 180].forEach(s => { if (Math.abs(r - s) < 5) r = s; }); tg.r = Math.round(r);
+    }
+    if (d.mode === 'sx' || d.mode === 'sy') {
+      const a = (+d.st.r || 0) * Math.PI / 180, lx = dx * Math.cos(a) + dy * Math.sin(a), ly = -dx * Math.sin(a) + dy * Math.cos(a);
+      const h0 = d.st.h != null ? +d.st.h : (d.st.t === 't' ? .2 : 1);
+      if (d.mode === 'sx') { const w = clamp(d.st.w + lx / d.pw * 100, 2, 160); tg.w = +w.toFixed(2); tg.h = +(h0 * d.st.w / w).toFixed(4); }
+      else tg.h = +Math.max(.01, (d.b.h + ly) / (d.st.w / 100 * d.pw)).toFixed(4);
+    }
+    if (sel.part) applyParts(paper);
+    else ['x', 'y', 'w', 'r', 'h'].forEach(k => { if (tg[k] != null) d.t.el.style.setProperty('--' + k, tg[k]); });
+    placeSel();
   }, { passive: false });
-  document.addEventListener('pointerup', () => { if (drag) { save(drag.paper.dataset.pk); drag = null; } });
-  document.addEventListener('dblclick', e => { if (!editing) return; const dk = e.target.closest('.dk'); if (dk && sel) editItem(sel.pk, sel.n); });
+  const endDrag = () => {
+    if (!drag) return; const d = drag; drag = null; root.classList.remove('dragging'); guide(d.t.paper, 'v'); guide(d.t.paper, 'h');
+    if (d.moved) { save(sel.pk); placeSel(); showCtx(); return; }
+    if (d.mode === 'mv' && d.wasSel) editText();   /* tap again on words or a title → type */
+  };
+  document.addEventListener('pointerup', endDrag); document.addEventListener('pointercancel', endDrag);
+  document.addEventListener('dblclick', e => {
+    if (!editing || !sel || e.target.closest('[contenteditable="true"], .panel, .ctx')) return;
+    const it = selItem(); if (!e.target.closest('.dk, .paper [data-part]')) return;
+    if (it && it.t !== 'x' && it.t !== 'n') return editItem(sel.pk, sel.n);
+    editText();
+  });
+  window.addEventListener('resize', () => requestAnimationFrame(() => { placeSel(); }));
+  document.addEventListener('scroll', () => placeCtx(), true);
+
+  /* ---------- undo / redo ---------- */
+  const HIST = [], REDO = []; let SNAP = {}, lastPush = { pk: '', t: 0 }, noHist = false;
+  const EMPTY = JSON.stringify({ items: [], look: {} }), snapOf = pk => DECO[pk] ? JSON.stringify(DECO[pk]) : EMPTY;
+  function remember(pk) {
+    if (noHist) return; const now = snapOf(pk), before = SNAP[pk] != null ? SNAP[pk] : EMPTY; if (now === before) return;
+    const t = Date.now(); if (!(lastPush.pk === pk && t - lastPush.t < 700)) { HIST.push({ pk, data: before }); if (HIST.length > 100) HIST.shift(); REDO.length = 0; }
+    lastPush = { pk, t }; SNAP[pk] = now; undoBtns();
+  }
+  function undo(redo) {
+    const A = redo ? REDO : HIST, B = redo ? HIST : REDO, h = A.pop(); if (!h) return toast(redo ? 'Nothing to redo' : 'Nothing to undo');
+    B.push({ pk: h.pk, data: snapOf(h.pk) }); DECO[h.pk] = parse(h.data, { items: [], look: {} }); SNAP[h.pk] = h.data; lastPush = { pk: '', t: 0 };
+    sel = null; closePanel(); noHist = true; save(h.pk); noHist = false;
+    const i = PAGES.findIndex(p => p.pk === h.pk), paper = root.querySelector(`.paper[data-pk="${CSS.escape(h.pk)}"]`);
+    if (h.pk === 'book' || !paper) { THEME = themeOf(DECO.book); renderBook(i > -1 ? i : cur); }
+    else { restyle(h.pk); paper.dataset.hide = hiddenParts(h.pk).join(' '); drawDeco(paper); deselect(); if (i > -1 && i !== cur) go(i); }
+    undoBtns();
+  }
+  function undoBtns() { if (!root) return; const u = $('[data-undo]', root), r = $('[data-redo]', root); if (u) u.disabled = !HIST.length; if (r) r.disabled = !REDO.length; }
+  document.addEventListener('keydown', e => {
+    if (!editing || !(e.ctrlKey || e.metaKey) || /input|textarea|select/i.test((document.activeElement || {}).tagName || '') || (document.activeElement || {}).isContentEditable) return;
+    const k = e.key.toLowerCase();
+    if (k === 'z') { e.preventDefault(); undo(e.shiftKey); } else if (k === 'y') { e.preventDefault(); undo(true); } else if (k === 'd' && selItem()) { e.preventDefault(); ctxAction('dup'); }
+  });
 
   /* ---------- toolbar + panels ---------- */
+  const TOOLS = [['shapes', 'Shapes'], ['text', 'Text'], ['photo', 'Photo'], ['library', 'Library'], ['sticker', 'Stickers'], ['tape', 'Tape'], ['note', 'Note'], ['page', 'Page'], ['theme', 'Theme']];
   function showTools() {
     const t = document.createElement('div'); t.className = 'tools';
-    t.innerHTML = [['sticker', '😀', 'Sticker'], ['tape', '🎀', 'Tape'], ['photo', '📷', 'Photo'], ['library', '🖼️', 'Library'], ['note', '📝', 'Note'], ['text', '🔤', 'Words'], ['page', '📄', 'Page'], ['theme', '🎨', 'Theme']]
-      .map(([k, e, l]) => `<button type="button" data-tool="${k}"><span>${e}</span>${l}</button>`).join('');
+    t.innerHTML = TOOLS.map(([k, l]) => `<button type="button" data-tool="${k}">${icon(k)}<span>${l}</span></button>`).join('');
     root.appendChild(t);
     t.addEventListener('click', e => { const b = e.target.closest('[data-tool]'); if (b) openTool(b.dataset.tool); });
   }
@@ -348,7 +571,7 @@
     bar.addEventListener('dblclick', e => { if (!e.target.closest('button')) { PPOS = null; keepPos(); placePanel(p); } });
   }
   function panel(title, html, wire) {
-    closePanel();
+    closePanel(); title = String(title).replace(/^(?:\p{Extended_Pictographic}|\u270E|\uFE0F|\u200D|\s)+/u, '');
     const p = document.createElement('div'); p.className = 'panel';
     p.innerHTML = `<h3 title="Drag to move · double-tap to dock"><span class="pgrip" aria-hidden="true">⠿</span><span class="pt">${title}</span><span class="pbtns"><button type="button" class="x pmin" data-min="1" aria-label="Shrink">▁</button><button type="button" class="x" data-x="1" aria-label="Close">✕</button></span></h3><div class="pbody">${html}</div>`;
     document.body.appendChild(p);
@@ -366,6 +589,14 @@
   function openTool(k) {
     deselect();
     if (k === 'library') return openLibrary();
+    if (k === 'shapes') { let col = SHAPE_COLORS[0];
+      return panel('Shapes', `<div class="shapeGrid">${Object.keys(SHAPE_KINDS).map(k2 => `<button type="button" data-shape="${k2}" title="${SHAPE_KINDS[k2].n}" aria-label="${SHAPE_KINDS[k2].n}" style="color:${col}">${shapePreview(k2)}</button>`).join('')}</div>
+        <h4>Color</h4>${swatches(SHAPE_COLORS, col, 'data-c')}<p class="small">Tap a shape to add it. Drag to move, corner dots to resize, side dots to stretch, the bottom handle to turn. Edit changes fill, outline and see-through.</p>`, p => {
+        p.addEventListener('click', e => {
+          const c = e.target.closest('[data-c]'), b = e.target.closest('[data-shape]');
+          if (c) { col = c.dataset.c; p.querySelectorAll('[data-c]').forEach(x => x.classList.toggle('on', x === c)); p.querySelectorAll('[data-shape]').forEach(x => x.style.color = col); }
+          if (b) { const K = SHAPE_KINDS[b.dataset.shape]; addItem({ t: 'h', k: b.dataset.shape, c: col === '#ffffff' && K.line ? '#2a2233' : col, h: K.h, w: K.line ? 50 : 30, r: 0, sw: K.line ? 1 : 0 }); }
+        }); }); }
     if (k === 'sticker') return panel('😀 Stickers', Object.keys(STICKERS).map(g => `<h4>${g}</h4><div class="grid">${STICKERS[g].map(s => `<button type="button" data-s="${s}">${s}</button>`).join('')}</div>`).join('') +
       `<h4>Any emoji</h4><div class="row2"><input type="text" id="anyE" placeholder="Type or paste an emoji" style="flex:1"><button type="button" class="pri" id="anyB">Add</button></div>
       <h4>From a photo</h4><div class="row2" style="margin-top:0"><button type="button" class="pri" id="cutLib">🧁 Cut out a photo (from my library)</button></div><p class="small">Pick a picture, trace around the part you want, and it becomes a die-cut sticker. Already have the photo on this page? Tap it → ✎ → 🧁 Make it a cut-out sticker.</p>`,
@@ -396,13 +627,17 @@
       return panel('📝 Sticky note', `<textarea id="nt" placeholder="Grandma says: add extra butter!"></textarea><h4>Color</h4>${swatches(NOTE_COLORS, col, 'data-c')}<div class="row2"><button type="button" class="pri" id="addN">Add note</button></div>`, p => {
         p.addEventListener('click', e => { const c = e.target.closest('[data-c]'); if (c) { col = c.dataset.c; p.querySelectorAll('[data-c]').forEach(x => x.classList.toggle('on', x === c)); } });
         $('#addN', p).onclick = () => { const v = $('#nt', p).value.trim(); if (v) addItem({ t: 'n', v, c: col, w: 34 }); }; }); }
-    if (k === 'text') { let col = '#2a2233', font = 'Caveat';
-      return panel('🔤 Words', `<textarea id="tx" placeholder="Our favorite! ♡"></textarea><h4>Lettering</h4><div class="opts">${FONTS.map(([f, l]) => `<button type="button" class="opt${f === font ? ' on' : ''}" data-f="${f}" style="font-family:'${f}'">${l}</button>`).join('')}</div>
-        <h4>Color</h4>${swatches(COLORS.concat(['#ffffff']), col, 'data-c')}<div class="row2"><button type="button" class="pri" id="addX">Add words</button></div>`, p => {
-        p.addEventListener('click', e => { const c = e.target.closest('[data-c]'), f = e.target.closest('[data-f]');
-          if (c) { col = c.dataset.c; p.querySelectorAll('[data-c]').forEach(x => x.classList.toggle('on', x === c)); }
-          if (f) { font = f.dataset.f; p.querySelectorAll('[data-f]').forEach(x => x.classList.toggle('on', x === f)); } });
-        $('#addX', p).onclick = () => { const v = $('#tx', p).value.trim(); if (v) addItem({ t: 'x', v, c: col, f: font, w: 50 }); }; }); }
+    if (k === 'text') {
+      const PRE = { h: { v: 'Add a heading', f: THEME.head, w: 58, b: 1 }, s: { v: 'Add a subheading', f: THEME.head, w: 38, b: 0 }, b: { v: 'Add a little bit of text', f: THEME.font, w: 25, b: 0 }, hand: { v: 'Yum!', f: 'Caveat', w: 48, b: 1 } };
+      return panel('Text', `<div class="txtAdd"><button type="button" data-tp="h" style="font-family:'${esc(THEME.head)}';font-size:24px;font-weight:700">Add a heading</button><button type="button" data-tp="s" style="font-family:'${esc(THEME.head)}';font-size:18px">Add a subheading</button>
+        <button type="button" data-tp="b" style="font-family:'${esc(THEME.font)}';font-size:14px">Add a little bit of text</button><button type="button" data-tp="hand" style="font-family:'Caveat';font-size:22px;font-weight:700">Handwritten</button></div>
+        <p class="small">It goes on the page ready to type. Tap it again any time to change the words; Edit changes the lettering and color.</p>`, p => p.addEventListener('click', e => {
+        const b = e.target.closest('[data-tp]'); if (!b) return; const P = PRE[b.dataset.tp], paper = curPaper();
+        addItem({ t: 'x', nw: 1, v: P.v, f: P.f, b: P.b, c: THEME.ink, w: P.w, r: 0 });
+        const n = pageData(paper.dataset.pk).items.length - 1, it = pageData(paper.dataset.pk).items[n], el = paper.querySelector(`.dk[data-n="${n}"]`);
+        if (el) { it.x = +(50 - el.offsetWidth / paper.clientWidth * 50).toFixed(2); el.style.setProperty('--x', it.x); placeSel(); }
+        editText();
+      })); }
     if (k === 'page') { const pk = curPaper().dataset.pk, look = pageData(pk).look;
       return panel('📄 This page', `<h4>Paper</h4><div class="opts">${PAPERS.map(([v, l]) => `<button type="button" class="opt${(look.paper || '') === v ? ' on' : ''}" data-paper="${v}">${l}</button>`).join('')}</div>
         <h4>Tint</h4>${swatches(['#fffdf7', '#fff3f6', '#f3fff6', '#f2f7ff', '#f7f2ff', '#fff8e6', '#f1e6d6'], look.tint, 'data-tint')}
@@ -443,7 +678,7 @@
   /* ✎ adjust anything you added: size, turn, thickness (tape), look, words – plus copy, back/front, delete */
   function editItem(pk, n) {
     const it = DECO[pk].items[n], paper = root.querySelector(`.paper[data-pk="${CSS.escape(pk)}"]`);
-    const NAMES = { s: '😀 Sticker', t: '🎀 Tape', p: '📷 Photo', n: '📝 Note', x: '🔤 Words', c: '✂️ Cut-out sticker' };
+    const NAMES = { s: 'Sticker', t: 'Tape', p: 'Photo', n: 'Note', x: 'Words', c: 'Cut-out sticker', h: 'Shape' }, isLine = it.t === 'h' && (SHAPE_KINDS[it.k] || {}).line;
     let body = '';
     if (it.t === 's') body += `<h4>Sticker</h4><div class="row2" style="margin-top:0"><input type="text" id="ev" value="${esc(it.v)}" style="flex:1"><button type="button" class="ghost" id="pickS">Pick another</button></div>`;
     if (it.t === 'n' || it.t === 'x') body += `<h4>${it.t === 'n' ? 'Note' : 'Words'}</h4><textarea id="ev">${esc(it.v)}</textarea>`;
@@ -452,19 +687,26 @@
       <div class="row2"><button type="button" class="ghost" id="crop">✂️ Crop &amp; zoom</button><button type="button" class="ghost" id="toCut">🧁 Make it a cut-out sticker</button></div>`;
     if (it.t === 'c') body += `<h4>Outline</h4><div class="opts">${OUTLINES.map(([v, l]) => `<button type="button" class="opt${(it.o == null ? 2 : +it.o) === v ? ' on' : ''}" data-ol="${v}">${l}</button>`).join('')}</div>
       <div class="row2"><button type="button" class="ghost" id="reCut">✂️ Trace again</button>${it.was ? '<button type="button" class="ghost" id="unCut">📷 Back to the photo</button>' : ''}</div>`;
+    if (it.t === 'h') body += `<h4>Shape</h4><div class="shapeGrid sm">${Object.keys(SHAPE_KINDS).map(k => `<button type="button" class="${(it.k || 'rect') === k ? 'on' : ''}" data-shape="${k}" title="${SHAPE_KINDS[k].n}" aria-label="${SHAPE_KINDS[k].n}">${shapePreview(k)}</button>`).join('')}</div>
+      <h4>${isLine ? 'Thickness' : 'Outline'}</h4><div class="opts">${(isLine ? [[0, 'Fine'], [1, 'Thin'], [2, 'Medium'], [3, 'Thick']] : [[0, 'None'], [1, 'Thin'], [2, 'Medium'], [3, 'Thick']]).map(([v, l]) => `<button type="button" class="opt${(it.sw != null ? +it.sw : (isLine ? 1 : 0)) === v ? ' on' : ''}" data-sw="${v}">${l}</button>`).join('')}</div>
+      ${isLine ? '' : `<h4>Outline color</h4>${swatches(COLORS.concat(['#ffffff']), it.sc, 'data-sc')}<div class="row2" style="margin-top:6px"><button type="button" class="ghost" id="noFill">${it.nf ? 'Fill it in' : 'Outline only (no fill)'}</button></div>`}
+      <h4>See-through</h4><input type="range" id="opR" min="10" max="100" step="5" value="${Math.round((it.op != null ? +it.op : 1) * 100)}">`;
     if (it.t === 't') body += `<h4>Pattern</h4><div class="opts">${TAPE.map(([v, l]) => `<button type="button" class="opt${(it.p || 'plain') === v ? ' on' : ''}" data-p="${v}">${l}</button>`).join('')}</div>`;
     if (it.t === 'x') body += `<h4>Lettering</h4><div class="opts">${FONTS.map(([f, l]) => `<button type="button" class="opt${(it.f || 'Caveat') === f ? ' on' : ''}" data-font="${f}" style="font-family:'${f}'">${l}</button>`).join('')}</div>`;
-    if (it.t !== 's' && it.t !== 'p') body += `<h4>${it.t === 'c' ? 'Outline color' : 'Color'}</h4>${swatches(it.t === 'n' ? NOTE_COLORS : it.t === 'c' ? ['#ffffff'].concat(COLORS) : COLORS.concat(['#ffffff']), it.c, 'data-c')}`;
+    if (it.t !== 's' && it.t !== 'p') body += `<h4>${it.t === 'c' ? 'Outline color' : it.t === 'h' ? (isLine ? 'Color' : 'Fill color') : 'Color'}</h4>${swatches(it.t === 'n' ? NOTE_COLORS : it.t === 'c' ? ['#ffffff'].concat(COLORS) : it.t === 'h' ? SHAPE_COLORS : COLORS.concat(['#ffffff']), it.c, 'data-c')}<label class="cpick">Any color <input type="color" id="cc" value="${esc(/^#[0-9a-f]{6}$/i.test(it.c || '') ? it.c : '#c9b6f2')}"></label>`;
     body += `<h4>Size</h4><input type="range" id="szR" min="4" max="120" step="1" value="${Math.round(+it.w || 20)}">
       ${it.t === 't' ? `<h4>Thickness</h4><input type="range" id="thR" min="6" max="70" step="1" value="${Math.round((it.h != null ? +it.h : .2) * 100)}">` : ''}
       <h4>Turn</h4><div class="row2" style="margin-top:0"><input type="range" id="roR" min="-180" max="180" step="1" value="${Math.round(+it.r || 0)}" style="flex:1"><button type="button" class="ghost" id="ro0">Straight</button></div>
       <div class="row2"><button type="button" class="pri" id="sv">Done</button><button type="button" class="ghost" id="dup">⧉ Copy</button><button type="button" class="ghost" id="back">⬇ To back</button><button type="button" class="ghost" id="front">⬆ To front</button><button type="button" class="ghost dangerB" id="del">🗑️ Delete</button></div>`;
     const redraw = () => { drawDeco(paper); select(pk, n); save(pk); };
-    panel('✎ ' + NAMES[it.t], body, p => {
+    panel(NAMES[it.t], body, p => {
       p.classList.add('adj');
       p.addEventListener('click', e => {
         const on = (sel2, el) => p.querySelectorAll(sel2).forEach(x => x.classList.toggle('on', x === el));
         const ol = e.target.closest('[data-ol]'); if (ol) { it.o = +ol.dataset.ol; on('[data-ol]', ol); redraw(); }
+        const shp = e.target.closest('[data-shape]'); if (shp) { const K = SHAPE_KINDS[shp.dataset.shape]; if (!!K.line !== !!isLine) { it.h = K.h; it.sw = K.line ? 1 : 0; } else if (!K.line) it.h = K.h; it.k = shp.dataset.shape; redraw(); return editItem(pk, n); }
+        const sw = e.target.closest('[data-sw]'); if (sw) { it.sw = +sw.dataset.sw; if (it.sw && !it.sc && !isLine) it.sc = '#2a2233'; on('[data-sw]', sw); redraw(); }
+        const sc = e.target.closest('[data-sc]'); if (sc) { it.sc = sc.dataset.sc; if (!+it.sw) it.sw = 2; on('[data-sc]', sc); redraw(); }
         const c = e.target.closest('[data-c]'), pt = e.target.closest('[data-p]'), fr = e.target.closest('[data-fr]'), fo = e.target.closest('[data-font]');
         if (c) { it.c = c.dataset.c; on('[data-c]', c); redraw(); }
         if (pt) { it.p = pt.dataset.p; on('[data-p]', pt); redraw(); }
@@ -475,6 +717,9 @@
       if ($('#pickS', p)) $('#pickS', p).onclick = () => panel('😀 Pick a sticker', Object.keys(STICKERS).map(g => `<h4>${g}</h4><div class="grid">${STICKERS[g].map(s => `<button type="button" data-s="${s}">${s}</button>`).join('')}</div>`).join(''),
         q2 => q2.addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (b) { it.v = b.dataset.s; redraw(); editItem(pk, n); } }));
       if ($('#crop', p)) $('#crop', p).onclick = () => cropPanel(decoTarget(pk, n));
+      if ($('#cc', p)) $('#cc', p).oninput = e => { it.c = e.target.value; p.querySelectorAll('[data-c]').forEach(x => x.classList.remove('on')); redraw(); };
+      if ($('#opR', p)) $('#opR', p).oninput = e => { it.op = +e.target.value / 100; redraw(); };
+      if ($('#noFill', p)) $('#noFill', p).onclick = () => { it.nf = !it.nf; if (it.nf && !+it.sw) { it.sw = 2; it.sc = it.sc || '#2a2233'; } redraw(); editItem(pk, n); };
       if ($('#toCut', p)) $('#toCut', p).onclick = () => cutter(it.v, (cut, ar) => { it.was = { f: it.f, cap: it.cap, crop: it.crop }; it.t = 'c'; it.cut = cut; it.ar = ar; it.o = 2; it.c = '#ffffff'; delete it.f; delete it.cap; delete it.crop; redraw(); editItem(pk, n); });
       if ($('#reCut', p)) $('#reCut', p).onclick = () => cutter(it.v, (cut, ar) => { it.cut = cut; it.ar = ar; redraw(); editItem(pk, n); }, it.cut);
       if ($('#unCut', p)) $('#unCut', p).onclick = () => { Object.assign(it, it.was || {}); it.t = 'p'; ['cut', 'ar', 'o', 'c', 'was'].forEach(k => delete it[k]); redraw(); editItem(pk, n); };
@@ -495,8 +740,12 @@
   }
   /* computer keyboard: Delete/Backspace removes the picked item, arrows nudge it */
   document.addEventListener('keydown', e => {
-    if (!editing || !sel || /input|textarea|select/i.test((document.activeElement || {}).tagName || '')) return;
-    const it = DECO[sel.pk] && DECO[sel.pk].items[sel.n]; if (!it) return;
+    if (!editing || !sel || e.ctrlKey || e.metaKey || /input|textarea|select/i.test((document.activeElement || {}).tagName || '') || (document.activeElement || {}).isContentEditable) return;
+    const it = sel.part ? null : DECO[sel.pk] && DECO[sel.pk].items[sel.n];
+    if (sel.part) { const mv = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!mv) return; e.preventDefault();
+      const pp = partPos(sel.pk, sel.part), st = e.shiftKey ? 3 : .5; pp.x = +((+pp.x || 0) + mv[0] * st).toFixed(2); pp.y = +((+pp.y || 0) + mv[1] * st).toFixed(2);
+      const t = selTarget(); if (t) applyParts(t.paper); placeSel(); return save(sel.pk); }
+    if (!it) return;
     if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); return removeItem(sel.pk, sel.n); }
     const mv = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!mv) return;
     e.preventDefault(); const step = e.shiftKey ? 3 : .5; it.x = +((+it.x || 0) + mv[0] * step).toFixed(2); it.y = +((+it.y || 0) + mv[1] * step).toFixed(2);
@@ -531,7 +780,7 @@
       $('#rst', p).onclick = () => { Object.assign(c, fresh()); T.set(null); paint(); T.save(); controls(); };
       if ($('#bk', p)) $('#bk', p).onclick = () => T.back();
     });
-    function paint() { const el = T.el(); if (!el) return; el.className = cropCls(c, T.defShape) + (T.cls ? ' ' + T.cls : '') + ' cropping'; el.setAttribute('style', cropVars(c, T.defShape)); }
+    function paint() { const el = T.el(); if (!el) return; el.className = cropCls(c, T.defShape) + (T.cls ? ' ' + T.cls : '') + ' cropping'; el.setAttribute('style', cropVars(c, T.defShape)); const pp = el.closest('.paper'); if (pp) applyParts(pp); placeSel(); }
     function controls(fromSlider) {
       p.querySelectorAll('[data-fit]').forEach(b => b.classList.toggle('on', b.dataset.fit === c.fit));
       p.querySelectorAll('[data-ar]').forEach(b => b.classList.toggle('on', b.dataset.ar === c.ar));
@@ -765,7 +1014,8 @@
     if (t.closest('[data-edit]')) { const at = cur; editing = !editing; deselect(); closePanel(); return renderBook(at); }
     if (t.closest('[data-share]')) return shareBook();
     const g = t.closest('[data-go]'); if (g && !editing) return go(+g.dataset.go);
-    const part = editing && !t.closest('.dk') && t.closest('[data-part]'); if (part) return partPanel(part.closest('.paper').dataset.pk, part.dataset.part);
+    if (t.closest('[data-undo]')) return undo();
+    if (t.closest('[data-redo]')) return undo(true);
   }
   async function shareBook() {
     let r; try { r = await api('bookShare', { id: BOOK.id }); } catch (e) { return alert('Couldn’t make a link: ' + e.message); }
@@ -782,6 +1032,7 @@
     D = data; BOOK = data.book; DECO = {};
     Object.keys(data.deco || {}).forEach(k => DECO[k] = parse(data.deco[k], { items: [], look: {} }));
     THEME = themeOf(DECO.book);
+    SNAP = {}; Object.keys(DECO).forEach(k => SNAP[k] = snapOf(k)); HIST.length = REDO.length = 0;
     document.title = BOOK.name || 'Cookbook';
     renderBook(startAt);
   }
