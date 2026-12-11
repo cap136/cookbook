@@ -1,0 +1,56 @@
+# Copies recipe pictures from recipe websites into photos/recipes/ so the cookbook
+# doesn't depend on other sites. Add lines to photos/import.tsv (recipe ID <tab> picture link)
+# and push; this runs, saves each picture as photos/recipes/<recipe ID>.jpg and commits it.
+name: Import recipe photos
+on:
+  push:
+    paths: ['photos/import.tsv']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install --quiet pillow requests
+      - name: Download, resize and save
+        run: |
+          python3 - <<'PY'
+          import re, io, os, requests
+          from PIL import Image
+          os.makedirs('photos/recipes', exist_ok=True)
+          log = []
+          H = {'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36'}
+          for line in open('photos/import.tsv'):
+              line = line.strip()
+              if not line or '\t' not in line: continue
+              rid, url = line.split('\t', 1)
+              out = f'photos/recipes/{rid}.jpg'
+              if os.path.exists(out): log.append(f'{rid}\tkept\t{url}'); continue
+              tries = []
+              big = re.sub(r'-\d+x\d+(-\d+)?(\.\w+)$', r'\2', url)   # full size first (drops -225x225)
+              if big != url: tries.append(big)
+              tries.append(url)
+              ok = False
+              for u in tries:
+                  try:
+                      r = requests.get(u, headers=H, timeout=30)
+                      r.raise_for_status()
+                      im = Image.open(io.BytesIO(r.content)).convert('RGB')
+                      im.thumbnail((1200, 1200))
+                      im.save(out, 'JPEG', quality=85, optimize=True)
+                      log.append(f'{rid}\tsaved\t{u}'); ok = True; break
+                  except Exception as e:
+                      print('failed', u, e)
+              if not ok: log.append(f'{rid}\tFAILED\t{url}')
+          open('photos/import-log.tsv', 'w').write('\n'.join(log) + '\n')
+          print('\n'.join(log))
+          PY
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add photos
+          git diff --cached --quiet || git commit -m "Import recipe photos into photos/recipes"
+          git push
