@@ -312,3 +312,30 @@ span[data-part] { display: inline-block; }
 /* v4.7 curved + wavy text: words stay together, letters move one by one */
 .bw { display: inline-block; white-space: nowrap; }
 .bl { display: inline-block; transform-origin: 50% 65%; white-space: pre; }
+
+/* v4.8: the whole page scales as one. --u is one "page pixel" (1px on a 640px-wide page), so text, spacing and photos keep the same
+   proportions as the stickers and other decorations (which already size from the page width), and every page has the same shape. */
+.paper { --u: calc(var(--pw, 640px) / 640); font-size: calc(var(--u) * 16); padding: calc(var(--u) * 30) calc(var(--u) * 28) calc(var(--u) * 34) calc(var(--u) * 38); min-height: calc(var(--u) * 830); }
+.paper .pn { bottom: calc(var(--u) * 10); right: calc(var(--u) * 18); font-size: calc(var(--u) * 11); }
+.paper h1, .paper h2, .paper h3 { margin: 0 0 calc(var(--u) * 8); }
+.paper h1 { font-size: calc(var(--u) * 38); } .paper h2 { font-size: calc(var(--u) * 30); }
+.paper h3 { font-size: calc(var(--u) * 19); margin-top: calc(var(--u) * 20); padding-bottom: calc(var(--u) * 4); }
+.paper.cover .ce { font-size: calc(var(--u) * 84); margin-bottom: calc(var(--u) * 14); }
+.paper.cover .cimg { border-width: calc(var(--u) * 8); margin-bottom: calc(var(--u) * 18); }
+.paper.cover .cimg:not(.fixed) > img { max-height: calc(var(--u) * 340); }
+.paper.cover .cimg.fixed { width: min(76%, calc(var(--u) * 340 * var(--ar))); }
+.paper.cover .cs { margin-top: calc(var(--u) * 6); } .paper.cover .cb { margin-top: calc(var(--u) * 26); font-size: calc(var(--u) * 11); }
+.paper.section .se { font-size: calc(var(--u) * 58); margin-bottom: calc(var(--u) * 8); }
+.paper .intro { font-size: calc(var(--u) * 19); }
+.paper .toc a { gap: calc(var(--u) * 10); padding: calc(var(--u) * 8) 0; }
+.paper .toc .ts { margin: calc(var(--u) * 18) 0 calc(var(--u) * 4); font-size: calc(var(--u) * 18); }
+.paper .hero { border-radius: calc(var(--u) * 10); margin-bottom: calc(var(--u) * 14); }
+.paper .hero:not(.fixed) > img { max-height: calc(var(--u) * 320); }
+.paper .hero.fixed { width: min(100%, calc(var(--u) * 320 * var(--ar))); }
+.paper .meta { font-size: calc(var(--u) * 13); margin-bottom: calc(var(--u) * 6); }
+.paper .bnote { border-left-width: calc(var(--u) * 4); padding: calc(var(--u) * 8) calc(var(--u) * 12); border-radius: calc(var(--u) * 6); margin: calc(var(--u) * 10) 0; }
+.paper ul.ing { padding-left: calc(var(--u) * 20); margin: calc(var(--u) * 6) 0; } .paper ul.ing li { margin: calc(var(--u) * 5) 0; }
+.paper ol.steps { padding-left: calc(var(--u) * 22); margin: calc(var(--u) * 6) 0; } .paper ol.steps li { margin: calc(var(--u) * 8) 0; }
+.paper .small { font-size: calc(var(--u) * 13); }
+.paper .end { font-size: calc(var(--u) * 26); padding-top: calc(var(--u) * 230); }
+@media print { .paper { min-height: 9.6in; } }

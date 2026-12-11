@@ -1,6 +1,8 @@
 /* Home Hub Cookbooks – reader + scrapbook editor (cap136/cookbook)
    Shared link:   ?b=BOOK_ID&t=SHARE_KEY        → read-only (with its decorations)
    Owner (you):   open from Home Hub (✨ Scrapbook) – the app key is kept on this device only.
+   v4.8: the whole page scales as one – text, headings, photos, spacing and decorations all size from the page width, and every page has the
+         same shape (it no longer stretches to the screen height), so stickers stay where you put them on a phone, a computer or in print.
    v4.7: curved and wavy text – Curve (smile ↔ rainbow arch) and Wave sliders in Effects, for words you add and one-line page text
          (titles, headings, recipe details, recipe count, label). Works with every other effect.
    v4.6: text effects on any text – tap any words on a page (titles, recipe details, ingredients, steps, notes, headings, welcome words,
@@ -218,7 +220,7 @@
         ${e.note ? `<div class="bnote" data-part="note">${esc(e.note)}</div>` : ''}
         ${e.ing.length ? `<h3 data-part="ingHead">Ingredients</h3><ul class="ing" data-part="ing">${e.ing.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
         ${steps.length ? `<h3 data-part="stepsHead">Steps</h3><ol class="steps" data-part="steps">${steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}
-        ${r.notes ? `<h3 data-part="notesHead">Notes</h3><p class="intro" data-part="notes" style="font-size:16px">${esc(r.notes)}</p>` : ''}
+        ${r.notes ? `<h3 data-part="notesHead">Notes</h3><p class="intro" data-part="notes" style="font-size:calc(var(--u) * 16)">${esc(r.notes)}</p>` : ''}
         ${/^https?:\/\//.test(r.source || '') ? `<p class="small" data-part="source">Original recipe: <a href="${esc(r.source)}" target="_blank" rel="noopener">${esc(String(r.source).replace(/^https?:\/\/(www\.)?/, '').split('/')[0])}</a></p>` : ''}` });
     });
     if (!E.length) P.push({ pk: 'empty', html: `<h2>No recipes yet</h2><p class="small">Add recipes to this book in Home Hub (📚 Books on any recipe), or set it to fill itself.</p>` });
