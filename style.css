@@ -339,3 +339,6 @@ span[data-part] { display: inline-block; }
 .paper .small { font-size: calc(var(--u) * 13); }
 .paper .end { font-size: calc(var(--u) * 26); padding-top: calc(var(--u) * 230); }
 @media print { .paper { min-height: 9.6in; } }
+
+/* v4.9 GitHub photo setup steps */
+.ghSteps { padding-left: 20px; margin: 6px 0; } .ghSteps li { margin: 5px 0; }

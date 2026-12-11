@@ -1,6 +1,8 @@
 /* Home Hub Cookbooks – reader + scrapbook editor (cap136/cookbook)
    Shared link:   ?b=BOOK_ID&t=SHARE_KEY        → read-only (with its decorations)
    Owner (you):   open from Home Hub (✨ Scrapbook) – the app key is kept on this device only.
+   v4.9: photos you add from your phone or computer save to this site's GitHub repository (photos/ folder), not Google Drive –
+         like Visuals Studio. Connect GitHub once on each device (it reuses Teacher Dash's GitHub key when that one can write here).
    v4.8: the whole page scales as one – text, headings, photos, spacing and decorations all size from the page width, and every page has the
          same shape (it no longer stretches to the screen height), so stickers stay where you put them on a phone, a computer or in print.
    v4.7: curved and wavy text – Curve (smile ↔ rainbow arch) and Wave sliders in Effects, for words you add and one-line page text
@@ -1089,16 +1091,18 @@
       return panel('📷 Photo', `<h4>Frame</h4><div class="opts">${[['polaroid', 'Polaroid'], ['tape', 'Taped'], ['plain', 'Plain'], ['round', 'Circle']].map(([v, l]) => `<button type="button" class="opt${v === fr ? ' on' : ''}" data-f="${v}">${l}</button>`).join('')}</div>
         <h4>Caption (polaroid)</h4><input type="text" id="cap" placeholder="First time we made it – 2026">
         <h4>Pick a photo</h4><input type="file" id="file" accept="image/*"><h4>…or paste a photo link</h4><input type="url" id="url" placeholder="https://…">
-        <div class="row2"><button type="button" class="pri" id="addP">Add photo</button><button type="button" class="ghost" id="fromLib">From my library</button><span id="pst" class="small"></span></div>`, p => {
+        <div class="row2"><button type="button" class="pri" id="addP">Add photo</button><button type="button" class="ghost" id="fromLib">From my library</button><span id="pst" class="small"></span></div>
+        <p class="small">Photos you pick save to your cookbook's GitHub, not Google Drive. <a href="#" id="ghSet">GitHub settings</a></p>`, p => {
         $('#fromLib', p).onclick = openLibrary;
+        $('#ghSet', p).onclick = e => { e.preventDefault(); ghConnect(); };
         p.addEventListener('click', e => { const a = e.target.closest('[data-f]'); if (a) { fr = a.dataset.f; p.querySelectorAll('[data-f]').forEach(x => x.classList.toggle('on', x === a)); } });
         $('#addP', p).onclick = async () => {
           let url = $('#url', p).value.trim(); const f = $('#file', p).files[0];
           try {
-            if (f) { $('#pst', p).textContent = 'Uploading…'; url = (await api('photo', { data: await shrink(f), mime: 'image/jpeg', name: 'Cookbook photo' })).url; }
+            if (f) { $('#pst', p).textContent = 'Saving to GitHub…'; url = await ghUpload(await shrink(f), f.name.replace(/\.[a-z0-9]+$/i, '') || 'cookbook photo'); }
             if (!url) { $('#pst', p).textContent = 'Pick a photo or paste a link'; return; }
             addItem({ t: 'p', v: url, f: fr, cap: $('#cap', p).value.trim(), w: 36 });
-          } catch (e) { $('#pst', p).textContent = 'Couldn’t add it: ' + e.message; }
+          } catch (e) { if (e && e.gh) return; $('#pst', p).textContent = 'Couldn’t add it: ' + e.message; }
         }; }); }
     if (k === 'note') { let col = NOTE_COLORS[0];
       return panel('📝 Sticky note', `<textarea id="nt" placeholder="Grandma says: add extra butter!"></textarea><h4>Color</h4>${swatches(NOTE_COLORS, col, 'data-c')}<div class="row2"><button type="button" class="pri" id="addN">Add note</button></div>`, p => {
@@ -1412,6 +1416,59 @@
       c.width = img.width * s; c.height = img.height * s; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); ok(c.toDataURL('image/jpeg', .85)); }; img.onerror = no; img.src = URL.createObjectURL(file); });
   }
 
+  /* ---------- photos → this site's GitHub repository (v4.9) ----------
+     A photo is made smaller on the device, then saved as a file in photos/YYYY-MM/ of the repository (cap136/cookbook).
+     The page keeps its raw.githubusercontent.com link, which works right away and on every device. Nothing goes to Google Drive.
+     The GitHub key stays on this device only (localStorage cb.ghToken). */
+  const ghRepo = () => { const c = (window.COOKBOOK_CONFIG || {}).repo; if (c) return c;
+    const h = location.hostname.match(/^([^.]+)\.github\.io$/i), p = location.pathname.split('/').filter(Boolean)[0];
+    return h && p && !/\.html?$/i.test(p) ? h[1] + '/' + p : 'cap136/cookbook'; };
+  const lsGet = k => { try { const v = localStorage.getItem(k) || ''; try { const j = JSON.parse(v); return typeof j === 'string' ? j : v; } catch (e) { return v; } } catch (e) { return ''; } };
+  const ghHead = tok => ({ Authorization: 'Bearer ' + tok, Accept: 'application/vnd.github+json' });
+  async function ghCanWrite(tok) {
+    if (!tok) return false;
+    try { const r = await fetch('https://api.github.com/repos/' + ghRepo(), { headers: ghHead(tok) }); if (!r.ok) return false; const j = await r.json(); return !!(j.permissions && j.permissions.push); } catch (e) { return false; }
+  }
+  /* the key to use: this site's own, or Teacher Dash's if it can write to this repository; otherwise ask to connect */
+  async function ghToken() {
+    const own = lsGet('cb.ghToken'); if (own) return own;
+    const td = lsGet('td:ghToken'); if (td && await ghCanWrite(td)) { try { localStorage.setItem('cb.ghToken', td); } catch (e) {} return td; }
+    return ghConnect();   /* waits until you connect, then the photo carries on saving */
+  }
+  async function ghUpload(dataUrl, name, again) {
+    const tok = await ghToken(), d = new Date();
+    const slug = String(name || 'photo').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'photo';
+    const path = `photos/${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}/${Date.now().toString(36)}-${slug}.jpg`;
+    const r = await fetch(`https://api.github.com/repos/${ghRepo()}/contents/${path}`, { method: 'PUT', headers: ghHead(tok),
+      body: JSON.stringify({ message: 'Cookbook photo: ' + slug, content: String(dataUrl).split(',')[1] }) });
+    if ((r.status === 401 || r.status === 403 || r.status === 404) && !again) { try { localStorage.removeItem('cb.ghToken'); } catch (e) {} await ghConnect('That GitHub key can’t save to ' + ghRepo() + ' anymore. Make a new one below.'); return ghUpload(dataUrl, name, true); }
+    if (!r.ok) throw new Error('GitHub didn’t save it (' + r.status + '). Try again in a minute.');
+    return (await r.json()).content.download_url;
+  }
+  function ghConnect(why) {
+    const has = !!lsGet('cb.ghToken'); let done; const waiting = new Promise(ok => { done = ok; });
+    panel('Save photos to GitHub', `${why ? `<p class="small"><b>${esc(why)}</b></p>` : ''}
+      <p class="small">Photos you add save in your cookbook site's GitHub (<b>${esc(ghRepo())}</b>), not Google Drive – the same way Visuals Studio keeps pictures. Connect once on each device.</p>
+      ${has ? '<p class="small">This device is connected.</p><div class="row2"><button type="button" class="ghost" id="ghOff">Disconnect this device</button></div><h4>Use a different key</h4>' : `
+      <ol class="small ghSteps"><li>Tap <b>Make a key on GitHub</b>. A new tab opens with the note and the <b>public_repo</b> box already filled in.</li>
+      <li>Under <b>Expiration</b>, pick <b>No expiration</b> (or a date – you'd redo this then).</li>
+      <li>Scroll to the bottom, tap <b>Generate token</b>, then tap the copy button next to the long code that starts with <b>ghp_</b>.</li>
+      <li>Come back here, paste it in the box, and tap <b>Connect</b>.</li></ol>
+      <div class="row2"><a class="ghost" href="https://github.com/settings/tokens/new?scopes=public_repo&amp;description=Cookbook%20photos" target="_blank" rel="noopener">Make a key on GitHub</a></div>`}
+      <div class="row2"><input type="password" id="ghT" placeholder="Paste the key (ghp_…)" autocomplete="off" style="flex:1"><button type="button" class="pri" id="ghC">Connect</button></div>
+      <div class="small" id="ghS"></div>`, p => {
+      $('#ghC', p).onclick = async () => {
+        const t = $('#ghT', p).value.trim(), s = $('#ghS', p); if (!t) { s.textContent = 'Paste the key first.'; return; }
+        s.textContent = 'Checking…';
+        if (!(await ghCanWrite(t))) { s.textContent = 'That key can’t save to ' + ghRepo() + '. Check that public_repo was ticked, then try again.'; return; }
+        try { localStorage.setItem('cb.ghToken', t); } catch (e) {}
+        closePanel(); toast('GitHub connected ✓'); done(t);
+      };
+      if ($('#ghOff', p)) $('#ghOff', p).onclick = () => { try { localStorage.removeItem('cb.ghToken'); } catch (e) {} closePanel(); toast('Disconnected'); };
+    });
+    return waiting;
+  }
+
   /* ---------- 🖼️ image library (Home Hub → 'Cookbook Images' tab + 📷 Cookbook Images folder) ---------- */
   let LIB = null, libTags = [], libFilter = new Set(), libQ = '', libHidden = false;
   async function loadLib(force) {
@@ -1432,7 +1489,7 @@
     const tg = usedTags();
     return `<div class="row2" style="margin-top:0"><input type="text" id="libQ" placeholder="🔍 Search pictures, tags, recipes" value="${esc(libQ)}" style="flex:1"></div>
       ${tg.length ? `<div class="opts libTags">${tg.map(t => `<button type="button" class="opt${libFilter.has(t) ? ' on' : ''}" data-ft="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : ''}
-      <div class="libGrid">${libShown().map(i => `<button type="button" class="libItem${i.hidden ? ' hid' : ''}" data-img="${esc(i.id)}" title="${esc(i.name)}"><img src="${esc(libThumb(i))}" alt="" loading="lazy" referrerpolicy="no-referrer"><span>${esc(i.name || '')}</span></button>`).join('') || '<p class="small" style="grid-column:1/-1">No pictures match. Upload one, or drop photos in your 📷 Cookbook Images folder.</p>'}</div>
+      <div class="libGrid">${libShown().map(i => `<button type="button" class="libItem${i.hidden ? ' hid' : ''}" data-img="${esc(i.id)}" title="${esc(i.name)}"><img src="${esc(libThumb(i))}" alt="" loading="lazy" referrerpolicy="no-referrer"><span>${esc(i.name || '')}</span></button>`).join('') || '<p class="small" style="grid-column:1/-1">No pictures match. Upload one (it saves to your cookbook’s GitHub), or drop photos in your 📷 Cookbook Images folder.</p>'}</div>
       <div class="row2"><label class="ghost libUp">⬆️ Upload<input type="file" id="libFile" accept="image/*" multiple hidden></label><button type="button" class="ghost" id="libLink">🔗 Add a link</button>
       <button type="button" class="ghost" id="libSync">🔄 Check folder</button><button type="button" class="ghost" id="libGrab">✨ Grab recipe pictures</button>
       ${manage ? `<button type="button" class="ghost" id="libHid">${libHidden ? '🙈 Hide hidden' : '👀 Show hidden'}</button>` : ''}${LIB && LIB.folder ? `<a class="ghost" href="${esc(LIB.folder)}" target="_blank" rel="noopener">📂 Folder</a>` : ''}</div><div class="small" id="libSt"></div>`;
@@ -1454,8 +1511,9 @@
     const f = $('#libFile', host); if (f) f.onchange = async () => {
       const files = [...f.files]; let n = 0;
       for (const file of files) { st(`Uploading ${++n} of ${files.length}…`);
-        try { const d = await api('imgUpload', { data: await shrink(file), name: file.name.replace(/\.[a-z0-9]+$/i, ''), tags: [...libFilter].join(', ') }); LIB.unshift(d.image); }
-        catch (er) { st('Couldn’t upload ' + file.name + ': ' + er.message); return; } }
+        try { const nm = file.name.replace(/\.[a-z0-9]+$/i, ''), url = await ghUpload(await shrink(file), nm);
+          const d = await api('imgAddLink', { url, name: nm, tags: [...libFilter].join(', ') }); if (!d.already) LIB.unshift(d.image); }
+        catch (er) { if (er.gh) return; st('Couldn’t upload ' + file.name + ': ' + er.message); return; } }
       rerender(); st(files.length + ' picture' + (files.length === 1 ? '' : 's') + ' added' + (libFilter.size ? ' with the tags you picked' : '') + '.');
     };
   }
