@@ -1648,7 +1648,10 @@
     return slim;
   }
   /* draws the cover page into a shelf book with the same code the reader uses (the page is laid out 640 wide, then shrunk to fit) */
+  /* only a cover you've worked on replaces the plain color + emoji book: decorations, a page look, or a cover photo */
+  const designed = slim => { const c = parse(slim.deco.cover, null); return !!(slim.book.cover || (c && ((c.items && c.items.length) || (c.look && Object.keys(c.look).length)))); };
   function drawMini(btn, slim, count) {
+    if (!designed(slim)) { const o = btn.querySelector('.sbMini'); if (o) o.remove(); btn.classList.remove('hasMini'); return; }
     const keep = [D, BOOK, DECO, THEME, sel, MS, root];
     try {
       BOOK = slim.book; DECO = {}; ['book', 'cover'].forEach(k => { if (slim.deco[k]) DECO[k] = parse(slim.deco[k], { items: [], look: {} }); });
