@@ -342,3 +342,12 @@ span[data-part] { display: inline-block; }
 
 /* v4.9 GitHub photo setup steps */
 .ghSteps { padding-left: 20px; margin: 6px 0; } .ghSteps li { margin: 5px 0; }
+
+/* v5.0: shelf shows each book's real cover page, shrunk (laid out 640 × 830 like the reader, then scaled to the book) */
+.sbook { aspect-ratio: 640 / 830; }
+.sbook.hasMini { padding: 0; background: #fffdf7 !important; }
+.sbook.hasMini > :not(.sbMini):not(.lk) { display: none; }
+.sbMini { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.sbMini .paper { position: absolute; top: 0; left: 0; width: 640px; height: 830px; max-width: none; min-height: 0; margin: 0; overflow: hidden; border-radius: 0; box-shadow: inset 14px 0 18px -14px rgba(80,50,20,.35); transform: scale(var(--sc, .25)); transform-origin: 0 0; }
+.sbook .lk { position: absolute; right: 6px; bottom: 6px; font-size: 12px; background: rgba(255,253,247,.92); border-radius: 999px; padding: 2px 6px; z-index: 2; }
+.sbook:not(.hasMini) .lk { display: none; }

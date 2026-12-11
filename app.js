@@ -1,6 +1,8 @@
 /* Home Hub Cookbooks – reader + scrapbook editor (cap136/cookbook)
    Shared link:   ?b=BOOK_ID&t=SHARE_KEY        → read-only (with its decorations)
    Owner (you):   open from Home Hub (✨ Scrapbook) – the app key is kept on this device only.
+   v5.0: the shelf shows each book's real cover – the cover page you designed (photos, stickers, words, effects, moved parts) as a
+         small copy, instead of the plain color + emoji. Remembered on this device so it shows right away, then refreshed from Home Hub.
    v4.9: photos you add from your phone or computer save to this site's GitHub repository (photos/ folder), not Google Drive –
          like Visuals Studio. Connect GitHub once on each device (it reuses Teacher Dash's GitHub key when that one can write here).
    v4.8: the whole page scales as one – text, headings, photos, spacing and decorations all size from the page width, and every page has the
@@ -206,10 +208,11 @@
   const pageData = pk => (DECO[pk] = DECO[pk] || { items: [], look: {} });
 
   /* ---------- pages ---------- */
+  const coverHtml = (b, emo, n) => `${b.cover ? cropImg(b.cover, (DECO.book || {}).coverCrop, 'cimg', 'data-part="cover"', 'auto') : `<div class="ce" data-part="emoji">${esc(emo)}</div>`}
+      <h1 data-part="title">${esc(b.name || 'Cookbook')}</h1><div class="cs" data-part="count">${n} recipe${n === 1 ? '' : 's'}</div><div class="cb" data-part="label">${esc(emo)} Home Hub cookbook</div>`;
   function buildPages() {
     const b = BOOK, emo = b.emoji || THEME.e || '📖', E = resolve(D), P = [];
-    P.push({ pk: 'cover', cls: 'cover', html: `${b.cover ? cropImg(b.cover, (DECO.book || {}).coverCrop, 'cimg', 'data-part="cover"', 'auto') : `<div class="ce" data-part="emoji">${esc(emo)}</div>`}
-      <h1 data-part="title">${esc(b.name || 'Cookbook')}</h1><div class="cs" data-part="count">${E.length} recipe${E.length === 1 ? '' : 's'}</div><div class="cb" data-part="label">${esc(emo)} Home Hub cookbook</div>` });
+    P.push({ pk: 'cover', cls: 'cover', html: coverHtml(b, emo, E.length) });
     if (String(b.intro || '').trim()) P.push({ pk: 'welcome', html: `<h2 data-part="title"><span data-part="emoji">${esc(emo)}</span> Welcome</h2><div class="intro" data-part="intro">${esc(b.intro)}</div>` });
     const tocAt = P.length; P.push({ pk: 'toc', html: '' });
     const start = {}; let last = null;
@@ -1615,6 +1618,7 @@
     D = data; BOOK = data.book; DECO = {};
     Object.keys(data.deco || {}).forEach(k => DECO[k] = parse(data.deco[k], { items: [], look: {} }));
     THEME = themeOf(DECO.book);
+    if (KEY && data.owner) keepCover(data);
     SNAP = {}; Object.keys(DECO).forEach(k => SNAP[k] = snapOf(k)); HIST.length = REDO.length = 0;
     document.title = BOOK.name || 'Cookbook';
     renderBook(startAt);
@@ -1636,6 +1640,40 @@
       if (!cached || JSON.stringify(cached.d) !== fresh) openData(d, cur);
     } catch (e) { if (!cached) msg('📶', 'Couldn’t reach Home Hub', 'Check your connection and try again.'); }
   }
+  /* ---------- shelf covers (v5.0): a small copy of each book's real cover page ---------- */
+  const COV = id => 'cb.cov.' + id;
+  function keepCover(data) {
+    const d = data.deco || {}, slim = { book: data.book, deco: { book: d.book || '', cover: d.cover || '' } };
+    try { localStorage.setItem(COV(data.book.id), JSON.stringify(slim)); } catch (e) {}
+    return slim;
+  }
+  /* draws the cover page into a shelf book with the same code the reader uses (the page is laid out 640 wide, then shrunk to fit) */
+  function drawMini(btn, slim, count) {
+    const keep = [D, BOOK, DECO, THEME, sel, MS, root];
+    try {
+      BOOK = slim.book; DECO = {}; ['book', 'cover'].forEach(k => { if (slim.deco[k]) DECO[k] = parse(slim.deco[k], { items: [], look: {} }); });
+      THEME = themeOf(DECO.book); sel = null; MS = null; root = null;
+      const th = THEME, emo = BOOK.emoji || th.e || '📖';
+      const box = document.createElement('div'); box.className = 'sbMini';
+      box.innerHTML = `<div class="paper cover ${paperClass('cover')}" data-pk="cover" data-hide="${esc(hiddenParts('cover').join(' '))}" style="${pageTint('cover')};--pw:640px;--bg:${esc(th.bg)};--ink:${esc(th.ink)};--accent:${esc(th.accent)};--font:'${esc(th.font)}', Georgia, serif;--head:'${esc(th.head)}', Georgia, serif;color:${esc(th.ink)}">${coverHtml(BOOK, emo, count)}<div class="deco"></div></div>`;
+      const old = btn.querySelector('.sbMini'); if (old) old.replaceWith(box); else btn.prepend(box);
+      btn.classList.add('hasMini'); fitMini(btn);
+      drawDeco(box.querySelector('.paper'));
+    } catch (e) { console.warn('cover', e); }
+    finally { [D, BOOK, DECO, THEME, sel, MS, root] = keep; }
+  }
+  const fitMini = btn => { const w = btn.clientWidth; if (w) btn.style.setProperty('--sc', (w / 640).toFixed(5)); };
+  const fitMinis = () => document.querySelectorAll('.sbook.hasMini').forEach(fitMini);
+  window.addEventListener('resize', () => requestAnimationFrame(fitMinis));
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => document.querySelectorAll('.sbMini [data-bcfg]').forEach(layoutBend));
+  async function shelfCovers(books) {
+    books.forEach(b => { const btn = document.querySelector(`.sbook[data-b="${CSS.escape(b.id)}"]`), c = btn && parse((() => { try { return localStorage.getItem(COV(b.id)); } catch (e) { return ''; } })(), null);
+      if (c && c.book) drawMini(btn, c, b.count); });
+    await Promise.all(books.map(async b => {
+      try { const data = await api('bookData', { id: b.id }), slim = keepCover(data), btn = document.querySelector(`.sbook[data-b="${CSS.escape(b.id)}"]`); if (btn) drawMini(btn, slim, b.count); }
+      catch (e) {}
+    }));
+  }
   async function shelf() {
     document.documentElement.removeAttribute('style');
     msg('📚', 'Your cookbooks', '<span class="spin" style="display:block"></span>');
@@ -1645,9 +1683,10 @@
     document.body.innerHTML = `<div class="shelfPage"><h1>📚 Your cookbooks</h1><p class="sub">Tap a book to read it, then ✏️ Decorate to scrapbook it. Only you can decorate on this device.</p>
       <div class="shelf">${books.map(b => { const th = themeOf(parse(b.theme, {}));
         return `<button type="button" class="sbook" data-b="${esc(b.id)}" style="background:${esc(b.color || '#ece4fb')};--head:'${esc(th.head)}'">${b.cover ? `<img src="${esc(pic(b.cover))}" alt="" referrerpolicy="no-referrer" style="${shelfCrop(th.coverCrop)}" onerror="this.remove()">` : ''}
-        <span class="t">${esc(b.name)}</span>${b.cover ? '<span></span>' : `<span class="e">${esc(b.emoji || th.e)}</span>`}<span class="m">${b.count} recipe${b.count === 1 ? '' : 's'}${b.shared ? ' · 🔗' : ''}</span></button>`; }).join('')}</div>
+        <span class="t">${esc(b.name)}</span>${b.cover ? '<span></span>' : `<span class="e">${esc(b.emoji || th.e)}</span>`}<span class="m">${b.count} recipe${b.count === 1 ? '' : 's'}${b.shared ? ' · 🔗' : ''}</span>${b.shared ? '<span class="lk" title="Shared link is on">🔗</span>' : ''}</button>`; }).join('')}</div>
       <p class="sub" style="margin-top:16px">New books, recipes and sections are made in Home Hub. 🔗 = shared link is on.</p>
       <p><button type="button" class="ghost" data-lib="1">🖼️ Image library</button></p></div>`;
+    shelfCovers(books);
     document.body.onclick = e => { if (e.target.closest('[data-lib]')) { document.body.onclick = null; history.pushState(null, '', '?lib=1'); return libraryPage(); } const b = e.target.closest('[data-b]'); if (b) { document.body.onclick = null; history.pushState(null, '', '?b=' + encodeURIComponent(b.dataset.b)); openOwner(b.dataset.b); } };
   }
   window.addEventListener('popstate', () => start());
